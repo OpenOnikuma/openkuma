@@ -1,0 +1,27 @@
+--- a/Makefile
++++ b/Makefile
+@@ -163,6 +163,7 @@
+ 
+ # 头文件搜索路径
+ INCLUDES := \
++	-Iapps/openkuma \
+ 	-Iinclude_lib \
+ 	-Iinclude_lib/driver \
+ 	-Iinclude_lib/driver/device \
+@@ -263,6 +264,16 @@
+ 
+ # 需要编译的 .c 文件
+ c_SRC_FILES := \
++	apps/openkuma/ok_core.c \
++	apps/openkuma/ok_peq.c \
++	apps/openkuma/ok_peq_f32.c \
++	apps/openkuma/ok_peq_dsp.c \
++	apps/openkuma/ok_presets.c \
++	apps/openkuma/ok_dsp.c \
++	apps/openkuma/ok_rcsp.c \
++	apps/openkuma/ok_app.c \
++	apps/openkuma/ok_app_rcsp.c \
++	apps/openkuma/ok_app_modules.c \
+ 	apps/common/audio/amplitude_statistic.c \
+ 	apps/common/audio/audio_digital_vol.c \
+ 	apps/common/audio/audio_export_demo.c \

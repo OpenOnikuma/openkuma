@@ -49,10 +49,10 @@ enum ok_rc ok_peq_set_type(struct ok_peq *p, int idx, enum ok_iir_type type)
 
 static int biquad_shelf(struct ok_biquad *s, double fs, double f0, double gain_db, int high)
 {
-    double A = pow(10.0, gain_db / 40.0);
+    double A = powf(10.0, gain_db / 40.0);
     double w0 = 2.0 * M_PI * f0 / fs;
-    double cw = cos(w0), sw = sin(w0);
-    double beta = 2.0 * sqrt(A) * (sw / 2.0) * sqrt(2.0);
+    double cw = cosf(w0), sw = sinf(w0);
+    double beta = 2.0 * sqrtf(A) * (sw / 2.0) * sqrtf(2.0);
     double a0, b0, b1, b2, a1, a2;
 
     if (!high) {
@@ -79,7 +79,7 @@ static int biquad_shelf(struct ok_biquad *s, double fs, double f0, double gain_d
 static int biquad_pass(struct ok_biquad *s, double fs, double f0, double q, int high)
 {
     double w0 = 2.0 * M_PI * f0 / fs;
-    double cw = cos(w0), sw = sin(w0);
+    double cw = cosf(w0), sw = sinf(w0);
     double alpha = sw / (2.0 * q);
     double a0 = 1.0 + alpha;
     if (high) {
@@ -110,9 +110,9 @@ static int biquad_design(struct ok_biquad *s, double fs, const struct ok_peq_ban
 
 static int biquad_peaking(struct ok_biquad *s, double fs, double f0, double gain_db, double q)
 {
-    double A = pow(10.0, gain_db / 40.0);
+    double A = powf(10.0, gain_db / 40.0);
     double w0 = 2.0 * M_PI * f0 / fs;
-    double cw = cos(w0), sw = sin(w0);
+    double cw = cosf(w0), sw = sinf(w0);
     double alpha = sw / (2.0 * q);
     double a0 = 1.0 + alpha / A;
 
@@ -125,13 +125,13 @@ static int biquad_peaking(struct ok_biquad *s, double fs, double f0, double gain
     /* Stability: poles strictly inside the unit circle. */
     double disc = s->a1 * s->a1 - 4.0 * s->a2;
     if (disc < 0.0) {
-        double r = sqrt(-disc) / 2.0;
+        double r = sqrtf(-disc) / 2.0;
         double mag2 = s->a2 * s->a2;            /* |z|^2 for complex pair */
         (void)r;
         if (mag2 >= 1.0) return -1;
     } else {
-        double r1 = (-s->a1 + sqrt(disc)) / 2.0;
-        double r2 = (-s->a1 - sqrt(disc)) / 2.0;
+        double r1 = (-s->a1 + sqrtf(disc)) / 2.0;
+        double r2 = (-s->a1 - sqrtf(disc)) / 2.0;
         if (fabs(r1) >= 1.0 || fabs(r2) >= 1.0) return -1;
     }
     return 0;
@@ -170,8 +170,8 @@ double ok_peq_process(struct ok_peq *p, double x)
 double ok_peq_response_db(struct ok_peq *p, double freq_hz)
 {
     double w = 2.0 * M_PI * freq_hz / p->fs;
-    double cw = cos(w), sw = sin(w);
-    double c2 = cos(2.0 * w), s2 = sin(2.0 * w);
+    double cw = cosf(w), sw = sinf(w);
+    double c2 = cosf(2.0 * w), s2 = sinf(2.0 * w);
     double mag = 1.0;
     int i;
 
@@ -183,7 +183,7 @@ double ok_peq_response_db(struct ok_peq *p, double freq_hz)
         double di = -(s->a1 * sw + s->a2 * s2);
         double den = dr * dr + di * di;
         if (den < 1e-30) return -999.0;
-        mag *= sqrt((nr * nr + ni * ni) / den);
+        mag *= sqrtf((nr * nr + ni * ni) / den);
     }
     return 20.0 * log10(mag > 1e-12 ? mag : 1e-12);
 }
@@ -193,7 +193,7 @@ double ok_peq_peak_db(struct ok_peq *p)
     double peak = -120.0;
     int i;
     for (i = 0; i <= 200; i++) {
-        double f = 20.0 * pow(1000.0, i / 200.0);
+        double f = 20.0 * powf(1000.0, i / 200.0);
         double v = ok_peq_response_db(p, f);
         if (v > peak) peak = v;
     }

@@ -8,7 +8,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-float ok_db_to_lin(double db) { return (float)pow(10.0, db / 20.0); }
+float ok_db_to_lin(double db) { return (float)powf(10.0, db / 20.0); }
 
 double ok_preamp_for_peak_db(double peq_peak_db, double margin_db)
 {
@@ -22,7 +22,7 @@ static float coef_for_ms(double fs, double ms)
 {
     if (ms <= 0.0) return 0.0f;
     double n = fs * ms / 1000.0;
-    return (float)(1.0 - exp(-1.0 / n));
+    return (float)(1.0 - expf(-1.0 / n));
 }
 
 void ok_limiter_init(struct ok_limiter *l, double fs, double threshold_db,
@@ -38,7 +38,7 @@ void ok_limiter_init(struct ok_limiter *l, double fs, double threshold_db,
 
 float ok_limiter_process(struct ok_limiter *l, float x)
 {
-    float ax = fabsf(x);
+    float ax = fabs(x);
     float need = (ax > l->threshold) ? l->threshold / ax : 1.0f;
     float c = (need < l->gain) ? l->attack_coef : l->release_coef;
     l->gain += (need - l->gain) * c;
@@ -53,7 +53,7 @@ float ok_limiter_process(struct ok_limiter *l, float x)
 /* Linked stereo: one gain for both channels, so the image does not shift. */
 float ok_limiter_stereo(struct ok_limiter *l, float l_in, float r_in, float *r_out)
 {
-    float al = fabsf(l_in), ar = fabsf(r_in);
+    float al = fabs(l_in), ar = fabs(r_in);
     float peak = al > ar ? al : ar;
     float need = (peak > l->threshold) ? l->threshold / peak : 1.0f;
     float c = (need < l->gain) ? l->attack_coef : l->release_coef;

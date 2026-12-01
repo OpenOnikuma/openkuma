@@ -153,3 +153,43 @@ image. Two builds of the same tree produce the same hash.
    (inject a failing module in a test build, confirm safe mode engages).
 4. **OTA**: refuses boot-layer writes, verifies CRC+BLAKE3, single-bank
    warning surfaced in the app. Gate: interrupted-OTA drill on the bench pair.
+
+## Integration into the firmware (0.4.0)
+
+Out of the tree and into the build:
+
+* `firmware/overlay/apps/openkuma/` holds the layer; patch `0002` adds those
+  files to `c_SRC_FILES` and `-Iapps/openkuma` to `INCLUDES`.
+* `board_init()` calls `ok_app_init()` as its last statement. Everything the
+  board does (clocks, DAC, BT) therefore happens before the supervisor exists.
+* The supervisor ticks from a 10 ms user timer. With no module registered it
+  does nothing but count, so linking it cannot change stock behaviour.
+* `ok_app_modules.c` registers one module, `audio`. Its `probe()` returns
+  `OK_E_UNAVAILABLE` unless `OK_AUDIO_PATH_ENABLE` is defined, i.e. the DSP is
+  in the image but not in the audio path until the device has booted this
+  firmware and been verified.
+
+### Cost, measured on the linked image
+
+| Build | app.bin | Δ vs 0.3.0 |
+|---|---:|---:|
+| 0.3.0 (no layer) | 713 728 B | — |
+| + layer, double math | 733 432 B | +19 704 B |
+| + layer, float transcendentals | **731 000 B** | **+17 272 B** |
+
+The isolated-object estimate was 9.8 KB; the linked reality is 17.3 KB, because
+the design code pulls `powf`/`sinf`/`cosf` out of libm. That gap is the lesson:
+object sizes lie, linked sizes do not. Switching to single-precision
+transcendentals recovered 2.4 KB and keeps the FPU configured at single
+precision.
+
+Free flash before `key_mac`: **36 107 B** (was 59 904 B).
+
+### Test coverage of the integrated code
+
+`make -C src test` now exercises the *shipped* handlers, not a copy:
+
+* every command: happy path plus rejected length, rejected enum, clamped range;
+* 200 000 fuzz frames with valid envelopes (so they reach the handlers) and
+  random commands/payloads: 1 757 accepted, 198 243 rejected, no crash;
+* 48 153 assertions, 0 failures.

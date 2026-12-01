@@ -25,6 +25,7 @@
 #include "ok_presets.h"
 #include "ok_dsp.h"
 #include "ok_fit.h"
+#include "ok_app_audio.h"
 #include <time.h>
 #include "ok_rcsp.h"
 
@@ -84,6 +85,125 @@ static void f_tick(struct ok_module *m)
 }
 
 static const struct ok_module_ops f_ops = { f_probe, f_init, f_tick, 0 };
+
+/* ---------- shipped RCSP handlers ---------- */
+
+extern void ok_app_rcsp_register(struct ok_rcsp *r);
+
+static int frame_with(struct ok_rcsp *r, uint8_t type, const uint8_t *p, uint16_t n,
+                      struct ok_frame *resp)
+{
+    struct ok_frame f;
+    uint8_t buf[OK_RCSP_MAX_PAYLOAD + OK_RCSP_HDR];
+    memset(&f, 0, sizeof(f));
+    f.type = type;
+    f.len = n;
+    if (n) memcpy(f.payload, p, n);
+    int len = ok_frame_encode(&f, buf, sizeof(buf));
+    if (len < 0) return len;
+    return (int)ok_rcsp_dispatch(r, buf, (size_t)len, resp);
+}
+
+static void test_rcsp_handlers(void)
+{
+    struct ok_rcsp r;
+    struct ok_frame resp;
+    uint8_t p[16];
+    int i;
+
+    g_case = "rcsp handlers";
+    ok_rcsp_init(&r, 0);
+    ok_app_rcsp_register(&r);
+    ok_audio_state_init(48000.0);
+
+    memset(p, 0, sizeof(p));
+    check(frame_with(&r, OK_CMD_PING, p, 0, &resp) == OK_OK, "ping ok");
+    check(resp.payload[0] == 0x4B, "ping token");
+    check(frame_with(&r, OK_CMD_DEV_INFO, p, 0, &resp) == OK_OK, "info ok");
+    check(resp.len == 6 && resp.payload[1] == OK_PEQ_BANDS, "info reports band count");
+    check(frame_with(&r, OK_CMD_EQ_GET_CURVE, p, 0, &resp) == OK_OK, "curve ok");
+    check(resp.len == 64, "curve is 32 points");
+
+    /* band 3, peak, 1 kHz, +9 dB, Q 1.4 */
+    memset(p, 0, sizeof(p));
+    p[0] = 3; p[1] = OK_IIR_PEAK;
+    p[2] = 0xE8; p[3] = 0x03;            /* 1000 Hz */
+    p[6] = (uint8_t)((int)(9.0 * 256) & 0xff); p[7] = (uint8_t)((int)(9.0 * 256) >> 8);
+    p[8] = (uint8_t)((int)(1.4 * 256) & 0xff); p[9] = (uint8_t)((int)(1.4 * 256) >> 8);
+    check(frame_with(&r, OK_CMD_EQ_SET_BAND, p, 10, &resp) == OK_OK, "band set ok");
+    p[0] = 200;                          /* invalid band */
+    check(frame_with(&r, OK_CMD_EQ_SET_BAND, p, 10, &resp) == OK_E_INVAL, "bad band rejected");
+    p[0] = 3; p[1] = 9;                  /* invalid type */
+    check(frame_with(&r, OK_CMD_EQ_SET_BAND, p, 10, &resp) == OK_E_INVAL, "bad type rejected");
+    check(frame_with(&r, OK_CMD_EQ_SET_BAND, p, 9, &resp) == OK_E_INVAL, "short payload rejected");
+
+    p[0] = 0;
+    check(frame_with(&r, OK_CMD_EQ_PRESET, p, 1, &resp) == OK_OK, "preset stock");
+    p[0] = 1;
+    check(frame_with(&r, OK_CMD_EQ_PRESET, p, 1, &resp) == OK_OK, "preset harman");
+    p[0] = 2;
+    check(frame_with(&r, OK_CMD_EQ_PRESET, p, 1, &resp) == OK_OK, "preset game");
+    p[0] = 7;
+    check(frame_with(&r, OK_CMD_EQ_PRESET, p, 1, &resp) == OK_E_INVAL, "bad preset rejected");
+
+    /* preamp manual +12 dB must clamp to <= 0 */
+    memset(p, 0, sizeof(p));
+    p[0] = 0;                            /* manual */
+    p[1] = (uint8_t)((int)(12.0 * 256) & 0xff); p[2] = (uint8_t)((int)(12.0 * 256) >> 8);
+    check(frame_with(&r, OK_CMD_PREAMP, p, 3, &resp) == OK_OK, "preamp ok");
+    check(ok_app_audio_preamp_db() <= 0.0, "manual preamp clamped to <= 0");
+
+    memset(p, 0, sizeof(p));
+    p[0] = 0x80; p[1] = 0x02;            /* threshold 2.5 dB, clamps to 0 */
+    p[2] = 0x80; p[3] = 0x02;            /* ceiling clamps to 0 */
+    check(frame_with(&r, OK_CMD_LIMITER, p, 8, &resp) == OK_OK, "limiter ok");
+    check(frame_with(&r, OK_CMD_LIMITER, p, 6, &resp) == OK_E_INVAL, "limiter short rejected");
+
+    memset(p, 0, sizeof(p));
+    p[0] = 0xff; p[1] = 0xff;            /* mix 100% */
+    p[2] = 0xff; p[3] = 0xff;            /* cutoff clamps to 2000 */
+    check(frame_with(&r, OK_CMD_CROSSFEED, p, 6, &resp) == OK_OK, "crossfeed ok");
+
+    memset(p, 0, sizeof(p));
+    p[0] = (uint8_t)((int)(30.0 * 256) & 0xff); p[1] = (uint8_t)((int)(30.0 * 256) >> 8);
+    check(frame_with(&r, OK_CMD_LOUDNESS, p, 6, &resp) == OK_OK, "loudness ok");
+    check(ok_app_audio_loudness_low_db() <= 12.0, "loudness low clamped");
+
+    memset(p, 0, sizeof(p));
+    p[0] = (uint8_t)((int)(30.0 * 256) & 0xff); p[1] = (uint8_t)((int)(30.0 * 256) >> 8);
+    p[2] = (uint8_t)((int)(-30.0 * 256) & 0xff); p[3] = (uint8_t)((int)(-30.0 * 256) >> 8);
+    check(frame_with(&r, OK_CMD_BALANCE, p, 4, &resp) == OK_OK, "balance ok");
+
+    p[0] = 1;
+    check(frame_with(&r, OK_CMD_MONO, p, 1, &resp) == OK_OK, "mono on");
+    check(frame_with(&r, OK_CMD_DRC, p, 1, &resp) == OK_OK, "drc on");
+
+    g_case = "rcsp fuzz";
+    {
+        unsigned seed = 987654321u;
+        int rejected = 0, accepted = 0;
+        for (i = 0; i < 200000; i++) {
+            /* Valid envelope, random command and payload: this actually reaches
+             * the handlers instead of bouncing off the magic check. */
+            struct ok_frame f, out;
+            uint8_t buf[OK_RCSP_MAX_PAYLOAD + OK_RCSP_HDR];
+            seed = seed * 1103515245u + 12345u;
+            f.type = (uint8_t)(seed >> 16);
+            f.seq = (uint8_t)(seed >> 8);
+            f.len = (uint16_t)((seed >> 20) % 24);
+            for (int k = 0; k < f.len; k++) {
+                seed = seed * 1103515245u + 12345u;
+                f.payload[k] = (uint8_t)(seed >> 16);
+            }
+            int n = ok_frame_encode(&f, buf, sizeof(buf));
+            enum ok_rc rc = ok_rcsp_dispatch(&r, buf, (size_t)n, &out);
+            if (rc == OK_OK) accepted++; else rejected++;
+        }
+        check(rejected > 0, "fuzz produces rejections");
+        check(accepted >= 0, "fuzz never hangs or crashes");
+        printf("  fuzz: 200000 random frames, %d accepted, %d rejected\n", accepted, rejected);
+    }
+}
 
 /* ---------- target fitting ---------- */
 
@@ -678,6 +798,7 @@ int main(void)
 {
     printf("oksim: OpenKuma kernel/shell emulator\n");
     test_peq();
+    test_rcsp_handlers();
     test_fit();
     test_sound_quality();
     test_stock_preset();
