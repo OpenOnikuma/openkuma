@@ -114,3 +114,18 @@ sample. It belongs in the app or on the host; the headset only receives gains.
 
 Budget: 58.5 KB free before `key_mac`, so the whole chain costs 17 % of the
 remaining space.
+
+## Firmware hook (0.8.0)
+
+The chain runs on decoded music inside `audio_app_stream.c`, the stream handler
+that feeds the output way. That placement is the gate: system tones travel
+through `app_audio.c` and never enter this handler, so prompts and call audio
+stay untouched without a runtime flag to forget.
+
+Per block: interleaved s16 -> float L/R (96-frame chunks, static buffers) ->
+`ok_audio_process_block()` -> s16 with saturation. If the chain is not ready
+the buffer is left as-is, so a failed init degrades to stock sound rather than
+silence. A sample-rate change re-initialises the chain.
+
+Cost: +1 316 B of app. Fitting it meant dropping `p11_code_ex.bin` (9 496 B)
+again; the image now has 24 B free before VM.
