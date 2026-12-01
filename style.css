@@ -523,11 +523,10 @@ tbody tr:hover { background: var(--bg-2); }
 /* ── reveal ──────────────────────────────────────────── */
 
 .js .reveal {
-  opacity: 0;
-  transform: translateY(18px);
-  transition: opacity .8s var(--ease), transform .8s var(--ease);
+  transform: translateY(16px);
+  transition: transform .8s var(--ease);
 }
-.js .reveal.in { opacity: 1; transform: none; }
+.js .reveal.in { transform: none; }
 
 /* ── footer ──────────────────────────────────────────── */
 
