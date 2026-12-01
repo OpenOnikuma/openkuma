@@ -157,7 +157,7 @@
   var phone = document.querySelector(".phone");
   if (!nav || !phone) return;
 
-  var SCALE = 1.85, R = 59;
+  var SCALE = 2.0, R = 64;
   var lens = null, inner = null, clone = null, active = false;
 
   function build() {

@@ -458,30 +458,57 @@ html[data-theme=light] #theme .ic-sun { display: block; }
 /* ── press lens: hold and drag over the glass bar ──── */
 .lens {
   position: absolute;
-  width: 118px; height: 118px;
-  margin: -59px 0 0 -59px;
+  width: 128px; height: 128px;
+  margin: -64px 0 0 -64px;
   border-radius: 50%;
   overflow: hidden;
   pointer-events: none;
   z-index: 40;
-  border: 1.5px solid rgba(255,255,255,.35);
+  border: 1px solid rgba(255,255,255,.42);
   box-shadow:
     0 24px 50px -12px rgba(0,0,0,.75),
     inset 0 0 0 1px rgba(255,255,255,.12),
     inset 0 12px 24px rgba(255,255,255,.10);
-  backdrop-filter: blur(2px) saturate(150%);
+  backdrop-filter: blur(3px) saturate(160%) brightness(1.06);
+  -webkit-backdrop-filter: blur(3px) saturate(160%) brightness(1.06);
   transform: scale(.6);
   opacity: 0;
   transition: transform .18s var(--ease), opacity .14s linear;
 }
 .lens.on { transform: scale(1); opacity: 1; }
+/* magnified content sits a touch brighter, like a real loupe */
 .lens .lens-inner {
+  filter: brightness(1.12) contrast(1.04) saturate(1.1);
   position: absolute;
   top: 0; left: 0;
   transform-origin: 0 0;
   will-change: transform;
 }
-.lens .lens-inner .nav { position: relative !important; inset: auto !important; }
+.lens .lens-inner .nav {
+  position: relative !important;
+  inset: auto !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(24,24,27,.94);
+  border-color: rgba(255,255,255,.16);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
+}
+html[data-theme=light] .lens .lens-inner .nav {
+  background: rgba(255,255,255,.96);
+  border-color: rgba(0,0,0,.08);
+}
+/* rim light so the glass reads as glass */
+.lens::before {
+  content: "";
+  position: absolute; inset: -1px;
+  border-radius: 50%;
+  padding: 1px;
+  background: linear-gradient(160deg, rgba(255,255,255,.65), rgba(255,255,255,.06) 45%, rgba(0,0,0,.35));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
 .lens::after {
   content: "";
   position: absolute; inset: 0;
