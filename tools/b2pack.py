@@ -220,8 +220,10 @@ def main() -> int:
             img[dst:dst + len(data)] = data[:length]
     img[KEY_MAC_OFF:KEY_MAC_OFF + KEY_MAC_LEN] = stock_raw[KEY_MAC_OFF:KEY_MAC_OFF + KEY_MAC_LEN]
 
-    # 5. scramble the app area
-    sfc(img, APP_DIR, len(img) - APP_DIR, APP_DIR, key)
+    # 5. scramble the app area only. The stock image leaves key_mac at
+    # 0xFFF00 in the clear (its bytes are 0xFF, and scrambling 0xFF cannot
+    # produce 0xFF), so the scrambled range stops there.
+    sfc(img, APP_DIR, KEY_MAC_OFF - APP_DIR, APP_DIR, key)
 
     # Hard rule: the boot layer must be byte-identical to the stock dump.
     # A corrupt uboot.boot is the one defect that can turn a bad app into a
@@ -243,7 +245,7 @@ def main() -> int:
 
     if a.verify:
         chk = bytearray(img)
-        sfc(chk, APP_DIR, len(chk) - APP_DIR, APP_DIR, key)
+        sfc(chk, APP_DIR, KEY_MAC_OFF - APP_DIR, APP_DIR, key)
         chain = []
         c = APP_DIR
         while True:

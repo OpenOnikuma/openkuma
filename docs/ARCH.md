@@ -193,3 +193,36 @@ Free flash before `key_mac`: **36 107 B** (was 59 904 B).
 * 200 000 fuzz frames with valid envelopes (so they reach the handlers) and
   random commands/payloads: 1 757 accepted, 198 243 rejected, no crash;
 * 48 153 assertions, 0 failures.
+
+## Boot verification gate (b2verify)
+
+`tools/b2verify.py` models what the loader does with an image and refuses to
+let a release through if the structure is wrong. It runs as a release gate:
+
+| Check | Why it matters |
+|---|---|
+| image is exactly 1 MiB | short images leave stale bytes |
+| boot layer byte-identical to stock | a wrong uboot is the only true brick |
+| scrambler is the exact inverse | proves the cipher, not just the output |
+| top dir crc-valid (ENC 0xFFFF) | the ROM walks this directory first |
+| every chain entry crc-valid | a bad hcrc stops the walk |
+| chain entries do not overlap | overlapping spans corrupt reads |
+| app payload == app.bin | what we built is what ships |
+| entry address 0x6000100 | wrong entry = no boot |
+| app+resources end before VM | overflow silently overwrites settings |
+| key_mac untouched | stock keeps it in the clear |
+
+Control: the same verifier passes the **stock** image (17/17), so the model
+matches a known-bootable image. Our 0.7.1 also passes 17/17.
+
+### The bug it found
+
+`b2pack.py` was scrambling `0x1000..0x100000`, which includes `key_mac` at
+`0xFFF00`. The stock image leaves that region in the clear (its bytes are 0xFF,
+and scrambling 0xFF cannot yield 0xFF). Every image before 0.7.1 therefore had
+a scrambled `key_mac`: at best the device loses its BT identity, at worst the
+loader rejects the tail. Fixed by scrambling only `0x1000..0xFFF00`, and the
+verifier now asserts the region is untouched.
+
+That is exactly the class of defect the user asked to catch in simulation
+rather than on the device.
