@@ -1,6 +1,6 @@
 # OpenKuma
 
-Open firmware, tooling and audio stack for the **Onikuma / Onikuma B2** Bluetooth
+Open firmware, tooling and audio stack for the **Onikuma B2** Bluetooth
 headset (JieLi **JL7018M8 / AC701N**, 1 MiB NOR, pi32v2 @ 160 MHz).
 
 Stock firmware ships a fixed tuning, no companion app link, and no way to update
@@ -105,5 +105,5 @@ Bring your own dump: `b2tool dump stock.bin` with the device in UBOOT mode.
 ## Licence
 
 Our code is MIT. The vendor SDK, the factory firmware dump and the tools built
-from them are **not** distributed here. "Onikuma", "Onikuma" and "JieLi" belong
+from them are **not** distributed here. "Onikuma" and "JieLi" belong
 to their owners; this project is not affiliated with either.
