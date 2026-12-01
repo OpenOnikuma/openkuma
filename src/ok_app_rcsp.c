@@ -57,7 +57,7 @@ static enum ok_rc h_dev_info(struct ok_frame *req, struct ok_frame *resp, void *
     if (req->len != 0 || !resp) return OK_E_INVAL;
     resp->type = req->type;
     resp->seq = req->seq;
-    resp->len = 6;
+    resp->len = 6;   /* + version string appended below */
     resp->payload[0] = 1;                       /* api version */
     resp->payload[1] = (uint8_t)g_audio.eq.nbands;
     resp->payload[2] = (uint8_t)(g_audio.preamp_auto ? 1 : 0);
@@ -66,8 +66,13 @@ static enum ok_rc h_dev_info(struct ok_frame *req, struct ok_frame *resp, void *
     {
         extern const char *ok_app_version(void);
         const char *v = ok_app_version();
-        /* '0','4' from "OpenKuma 0.4.1" -> major/minor packed */
-        resp->payload[5] = (uint8_t)((v[9] - '0') * 16 + (v[11] - '0'));
+        int i = 0;
+        resp->payload[5] = 0;
+        /* Copy the version at runtime: it is also the build stamp, so it must
+         * not be foldable away by the optimiser. */
+        while (v[i] && resp->len < OK_RCSP_MAX_PAYLOAD) {
+            resp->payload[resp->len++] = (uint8_t)v[i++];
+        }
     }
     return OK_OK;
 }

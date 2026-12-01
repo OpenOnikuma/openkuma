@@ -45,17 +45,15 @@ subsystems that are not built: `music_task_dev_online_start`,
 `soundcard_close`). The include is patched; the two symbols are stubbed with a
 counter so a wrong assumption shows up in diagnostics rather than hiding.
 
-## What is NOT proven
+## The build stamp: resolved, and it was a false alarm
 
-The build stamp (`ok_fw_version = "OpenKuma 0.4.1"`) is **not present** in the
-linked `.text`. That means the `ok_app_init()` call in `board_init()` is not
-surviving into the image, so the layer is linked but currently dead code.
+The stamp was missing because the only consumer folded it: DEV_INFO computed
+`(v[9]-'0')*16 + (v[11]-'0')`, which the optimiser turned into two constants and
+then dropped the string array. The integration was alive; the test was wrong.
 
-This is the open defect. The next diagnostic is a deliberate undefined-symbol
-test: rename `ok_app_init` to a name that does not exist and confirm the link
-fails. If it links anyway, the call site is not the file being compiled; if it
-fails, the call is there and the elimination happens later, in LTO.
+Fixed by making DEV_INFO copy the version string at runtime, which is also what
+the app needs. After that the stamp appears in the descrambled image, which
+proves the chain `board_init() -> ok_app_init() -> ok_app_rcsp_register() ->
+h_dev_info -> ok_app_version()` is reachable in the shipped binary.
 
-Until that is resolved, the honest status of the firmware is: builds, packs,
-passes CRC and boot-layer checks, host tests green — but the OpenKuma layer is
-not demonstrably executing.
+Rule taken from this: a build stamp must be *used at runtime* to be a stamp.

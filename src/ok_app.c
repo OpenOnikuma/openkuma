@@ -19,7 +19,7 @@ static struct ok_boot_info g_boot;
 static struct ok_rcsp g_rcsp;
 
 /* Also serves as a build stamp: if this string is in the image, the layer is. */
-const char ok_fw_version[] = "OpenKuma 0.4.1";
+const char ok_fw_version[] = "OpenKuma 0.7.0";
 static u16 g_timer;
 static u32 g_ticks;
 

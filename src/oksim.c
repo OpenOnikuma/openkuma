@@ -182,6 +182,8 @@ static void test_ota(void)
 /* ---------- shipped RCSP handlers ---------- */
 
 extern void ok_app_rcsp_register(struct ok_rcsp *r);
+/* host stand-in for the firmware glue's build stamp */
+const char *ok_app_version(void) { return "OpenKuma 0.7.0"; }
 
 static int frame_with(struct ok_rcsp *r, uint8_t type, const uint8_t *p, uint16_t n,
                       struct ok_frame *resp)
@@ -213,7 +215,8 @@ static void test_rcsp_handlers(void)
     check(frame_with(&r, OK_CMD_PING, p, 0, &resp) == OK_OK, "ping ok");
     check(resp.payload[0] == 0x4B, "ping token");
     check(frame_with(&r, OK_CMD_DEV_INFO, p, 0, &resp) == OK_OK, "info ok");
-    check(resp.len == 6 && resp.payload[1] == OK_PEQ_BANDS, "info reports band count");
+    check(resp.len > 6 && resp.payload[1] == OK_PEQ_BANDS, "info reports band count");
+    check(memcmp(resp.payload + 6, "OpenKuma", 8) == 0, "info carries the build stamp");
     check(frame_with(&r, OK_CMD_EQ_GET_CURVE, p, 0, &resp) == OK_OK, "curve ok");
     check(resp.len == 64, "curve is 32 points");
 
