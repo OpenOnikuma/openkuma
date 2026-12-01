@@ -10,6 +10,7 @@ void ok_peq_init(struct ok_peq *p, double sample_rate)
     int i;
     p->fs = sample_rate > 0 ? sample_rate : 48000.0;
     p->nbands = OK_PEQ_BANDS;
+    for (i = 0; i < OK_PEQ_BANDS; i++) p->z1[i] = p->z2[i] = 0.0;
     for (i = 0; i < OK_PEQ_BANDS; i++) {
         /* Octave-spaced defaults: 31 Hz .. 16 kHz. */
         static const double f[OK_PEQ_BANDS] = {
@@ -75,19 +76,21 @@ enum ok_rc ok_peq_commit(struct ok_peq *p)
     return OK_OK;
 }
 
+void ok_peq_reset(struct ok_peq *p)
+{
+    int i;
+    for (i = 0; i < OK_PEQ_BANDS; i++) p->z1[i] = p->z2[i] = 0.0;
+}
+
 double ok_peq_process(struct ok_peq *p, double x)
 {
-    /* Caller-owned history lives in the two static arrays below on the DSP;
-     * here we keep it in a small internal state so the host test can drive
-     * the same code path. */
-    static double z1[OK_PEQ_BANDS], z2[OK_PEQ_BANDS];
     int i;
     double y = x;
     for (i = 0; i < OK_PEQ_BANDS; i++) {
         struct ok_biquad *s = &p->sec[i];
-        double out = s->b0 * y + z1[i];
-        z1[i] = s->b1 * y - s->a1 * out + z2[i];
-        z2[i] = s->b2 * y - s->a2 * out;
+        double out = s->b0 * y + p->z1[i];
+        p->z1[i] = s->b1 * y - s->a1 * out + p->z2[i];
+        p->z2[i] = s->b2 * y - s->a2 * out;
         y = out;
     }
     return y;

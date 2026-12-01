@@ -20,9 +20,12 @@ struct ok_peq_band {
 struct ok_peq {
     struct ok_peq_band band[OK_PEQ_BANDS];
     struct ok_biquad sec[OK_PEQ_BANDS];
+    double z1[OK_PEQ_BANDS], z2[OK_PEQ_BANDS];   /* per-instance state */
     int nbands;
     double fs;
 };
+
+void ok_peq_reset(struct ok_peq *p);
 
 void ok_peq_init(struct ok_peq *p, double sample_rate);
 enum ok_rc ok_peq_set_band(struct ok_peq *p, int idx, double freq_hz, double gain_db, double q);

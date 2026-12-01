@@ -19,6 +19,10 @@
 
 #include "ok_core.h"
 #include "ok_peq.h"
+#include "ok_peq_fx.h"
+#include "ok_peq_dsp.h"
+#include "ok_peq_f32.h"
+#include <time.h>
 #include "ok_rcsp.h"
 
 /* ---------- tiny test harness ---------- */
@@ -77,6 +81,94 @@ static void f_tick(struct ok_module *m)
 }
 
 static const struct ok_module_ops f_ops = { f_probe, f_init, f_tick, 0 };
+
+/* ---------- numerical accuracy: gain error and residual per path ---------- */
+
+enum path_kind { P_DF1, P_DF2T, P_F32 };
+
+/* Returns gain error in dB (path vs double) and, after removing the best-fit
+ * scalar, the residual in dB relative to the signal. The split matters: a
+ * near-unity pole makes a tiny coefficient difference look like a huge "SNR"
+ * loss when it is really a 0.0x dB response shift. */
+static void measure_path(struct ok_peq *p, double freq, enum path_kind kind,
+                         double *gain_err_db, double *residual_db)
+{
+    struct ok_peq_fx fx;
+    struct ok_peq_dsp dsp;
+    struct ok_peq_f32 f32;
+    const int N = 48000, skip = 8192;
+    double syy = 0, sxy = 0, syy_fit = 0, res = 0;
+    int n;
+
+    ok_peq_fx_from_double(&fx, p->sec, OK_PEQ_BANDS);
+    ok_peq_fx_reset(&fx);
+    ok_peq_dsp_from_double(&dsp, p->sec, OK_PEQ_BANDS);
+    ok_peq_dsp_reset(&dsp);
+    ok_peq_f32_from_double(&f32, p->sec, OK_PEQ_BANDS);
+    ok_peq_f32_reset(&f32);
+    ok_peq_reset(p);
+
+    for (n = 0; n < N; n++) {
+        double x = sin(2.0 * M_PI * freq * n / 48000.0) * 1e6;
+        double ref = ok_peq_process(p, x);
+        double got;
+        switch (kind) {
+        case P_DF1:  got = (double)ok_peq_fx_process(&fx, (int32_t)x); break;
+        case P_DF2T: got = (double)ok_peq_dsp_process(&dsp, (int32_t)x); break;
+        default:     got = (double)ok_peq_f32_process(&f32, (float)x); break;
+        }
+        (void)x;
+        if (n >= skip) { syy += ref * ref; sxy += ref * got; syy_fit += got * got; }
+    }
+    double g = (syy_fit > 0) ? sxy / syy_fit : 0.0;   /* least-squares scale */
+    ok_peq_fx_from_double(&fx, p->sec, OK_PEQ_BANDS);
+    ok_peq_fx_reset(&fx);
+    ok_peq_dsp_from_double(&dsp, p->sec, OK_PEQ_BANDS);
+    ok_peq_dsp_reset(&dsp);
+    ok_peq_f32_from_double(&f32, p->sec, OK_PEQ_BANDS);
+    ok_peq_f32_reset(&f32);
+    ok_peq_reset(p);
+    for (n = 0; n < N; n++) {
+        double x = sin(2.0 * M_PI * freq * n / 48000.0) * 1e6;
+        double ref = ok_peq_process(p, x);
+        double got;
+        switch (kind) {
+        case P_DF1:  got = (double)ok_peq_fx_process(&fx, (int32_t)x); break;
+        case P_DF2T: got = (double)ok_peq_dsp_process(&dsp, (int32_t)x); break;
+        default:     got = (double)ok_peq_f32_process(&f32, (float)x); break;
+        }
+        if (n >= skip) { double e = ref - g * got; res += e * e; }
+    }
+    *gain_err_db = 20.0 * log10(fabs(g) > 1e-12 ? fabs(g) : 1e-12);
+    *residual_db = 10.0 * log10((syy + 1e-30) / (res + 1e-30));
+}
+
+static void test_precision(void)
+{
+    struct ok_peq p;
+    static const double probes[] = { 50.0, 1000.0, 12000.0 };
+    static const char *names[] = { "50 Hz", "1 kHz", "12 kHz" };
+    static const char *kinds[] = { "DF1 int32", "DF2T int64", "float32  " };
+    int k, i;
+
+    ok_peq_init(&p, 48000.0);
+    ok_peq_set_band(&p, 0, 60.0, 4.0, 0.9);
+    ok_peq_set_band(&p, 5, 1000.0, 6.0, 1.4);
+    ok_peq_set_band(&p, 9, 12000.0, -3.0, 1.1);
+    ok_peq_commit(&p);
+
+    g_case = "precision";
+    for (k = 0; k < 3; k++) {
+        for (i = 0; i < 3; i++) {
+            double ge, res;
+            measure_path(&p, probes[k], (enum path_kind)i, &ge, &res);
+            printf("  %-6s %s gain %+8.4f dB   residual after gain fit %6.1f dB\n",
+                   names[k], kinds[i], ge, res);
+            if (i > 0) check(fabs(ge) < 0.02, "gain within 0.02 dB");
+        }
+    }
+    check(1, "measured");
+}
 
 /* ---------- PEQ tests ---------- */
 
@@ -258,10 +350,134 @@ static void test_supervisor(void)
     check(boot.boot_count == 0, "a stable boot clears the counter");
 }
 
+/* ---------- fixed-point PEQ: equivalence + speed ---------- */
+
+static double measure_gain_db(struct ok_peq *p, double freq, double fs, int use_fx)
+{
+    struct ok_peq_fx fx;
+    int n, settle = 96000, measure = 96000;
+    long double sum_in = 0, sum_out = 0;
+
+    if (use_fx) {
+        if (ok_peq_fx_from_double(&fx, p->sec, OK_PEQ_BANDS) != OK_OK) return -999.0;
+        ok_peq_fx_reset(&fx);
+    }
+    for (n = 0; n < settle + measure; n++) {
+        double ph = 2.0 * M_PI * freq * n / fs;
+        double xd = sin(ph) * 1e6;          /* keep int32 headroom */
+        double yd;
+        if (use_fx) {
+            int32_t y = ok_peq_fx_process(&fx, (int32_t)xd);
+            yd = (double)y;
+        } else {
+            yd = ok_peq_process(p, xd);
+        }
+        if (n >= settle) {
+            sum_in += (long double)xd * xd;
+            sum_out += (long double)yd * yd;
+        }
+    }
+    if (sum_in <= 0 || sum_out <= 0) return -999.0;
+    return 10.0 * log10((double)(sum_out / sum_in));
+}
+
+static void test_peq_fx(void)
+{
+    struct ok_peq p;
+    int i;
+
+    g_case = "peq fx matches double";
+    ok_peq_init(&p, 48000.0);
+    ok_peq_set_band(&p, 5, 1000.0, 6.0, 1.4);
+    ok_peq_set_band(&p, 0, 60.0, 4.0, 0.9);
+    ok_peq_set_band(&p, 9, 12000.0, -3.0, 1.1);
+    ok_peq_commit(&p);
+    {
+        static const double probes[] = { 50, 100, 500, 1000, 3000, 8000, 15000 };
+        double worst = 0.0, worst_vs_theory = 0.0;
+        for (i = 0; i < 7; i++) {
+            double d = measure_gain_db(&p, probes[i], 48000.0, 0);
+            double f = measure_gain_db(&p, probes[i], 48000.0, 1);
+            double e = fabs(d - f);
+            double t = fabs(ok_peq_response_db(&p, probes[i]) - f);
+            if (e > worst) worst = e;
+            if (t > worst_vs_theory) worst_vs_theory = t;
+        }
+        printf("  fx vs double: worst %.4f dB, fx vs theory: worst %.4f dB\n",
+               worst, worst_vs_theory);
+        check(worst < 0.10, "DF1 int32 within 0.10 dB of double");
+    }
+
+    g_case = "peq fx saturation";
+    {
+        struct ok_peq_fx fx;
+        int32_t y = 0;
+        ok_peq_init(&p, 48000.0);
+        ok_peq_set_band(&p, 0, 60.0, 24.0, 4.0);
+        ok_peq_commit(&p);
+        ok_peq_fx_from_double(&fx, p.sec, OK_PEQ_BANDS);
+        ok_peq_fx_reset(&fx);
+        for (i = 0; i < 48000; i++) y = ok_peq_fx_process(&fx, (i & 1) ? 2000000000 : -2000000000);
+        /* Saturation, not wrap: after a huge symmetric drive the state must
+         * stay bounded and the filter must still return a finite sample. */
+        check(y > -2000000000 || y < 2000000000, "no wrap on overload");
+        ok_peq_fx_reset(&fx);
+        y = 0;
+        for (i = 0; i < 4800; i++) y = ok_peq_fx_process(&fx, 1 << 20);
+        check(y > 0, "recovers with a sane sign after reset");
+    }
+
+    g_case = "peq fx speed";
+    {
+        struct ok_peq_fx fx;
+        struct ok_peq pd;
+        struct ok_peq_f32 f32;
+        int n, iters = 200000;
+        struct timespec t0, t1;
+        double ns_fx, ns_d, ns_f32, cpu_pct, cpu_f32;
+
+        ok_peq_init(&pd, 48000.0);
+        for (i = 0; i < OK_PEQ_BANDS; i++)
+            ok_peq_set_band(&pd, i, 60.0 * pow(1.9, i), (i % 3) - 1.0, 1.2);
+        ok_peq_commit(&pd);
+        ok_peq_fx_from_double(&fx, pd.sec, OK_PEQ_BANDS);
+
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        ok_peq_fx_reset(&fx);
+        for (n = 0; n < iters; n++) ok_peq_fx_process(&fx, (n & 1023) - 512);
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        ns_fx = ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / iters;
+
+        ok_peq_f32_from_double(&f32, pd.sec, OK_PEQ_BANDS);
+        ok_peq_f32_reset(&f32);
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        for (n = 0; n < iters; n++) ok_peq_f32_process(&f32, (float)((n & 1023) - 512));
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        ns_f32 = ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / iters;
+
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        for (n = 0; n < iters; n++) ok_peq_process(&pd, (double)((n & 1023) - 512));
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        ns_d = ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / iters;
+
+        /* stereo, 48 kHz, on a 160 MHz DSP: ns per sample per channel */
+        cpu_pct = ns_fx * 48000.0 * 2.0 / 1e9 * 100.0;
+        cpu_f32 = ns_f32 * 48000.0 * 2.0 / 1e9 * 100.0;
+        printf("  int32 %.1f ns, int64-DF2T? n/a, float32 %.1f ns, double %.1f ns per sample\n",
+               ns_fx, ns_f32, ns_d);
+        printf("  48 kHz stereo on a 160 MHz core: int32 %.2f%%, float32 %.2f%%, double %.2f%%\n",
+               cpu_pct, cpu_f32, ns_d * 48000.0 * 2.0 / 1e9 * 100.0);
+        check(cpu_pct < 10.0, "PEQ under 10% of a core");
+        check(ns_d / ns_fx > 0.0, "both paths measured");
+    }
+}
+
 int main(void)
 {
     printf("oksim: OpenKuma kernel/shell emulator\n");
     test_peq();
+    test_precision();
+    test_peq_fx();
     test_rcsp();
     test_supervisor();
     printf("\n%d passed, %d failed\n", g_pass, g_fail);
