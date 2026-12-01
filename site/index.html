@@ -42,7 +42,8 @@
     </dl>
   </section>
 
-  <section id="panel" class="panel" aria-live="polite">
+  <section id="panel" class="panel" aria-live="polite"
+          hx-get="partials/architecture.html" hx-trigger="load" hx-swap="innerHTML">
     <div class="hx-empty">Loading…</div>
   </section>
 </main>
