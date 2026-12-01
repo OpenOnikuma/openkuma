@@ -151,6 +151,85 @@
   });
 })();
 
+/* ── a small glass circle grows under the finger and can be dragged ── */
+(function () {
+  var nav = document.querySelector(".nav");
+  var dot = document.querySelector(".nav-dot");
+  if (!nav || !dot) return;
+
+  var SIZE = 46;
+  var down = false;
+
+  function place(x, y, scaleHint) {
+    var r = nav.getBoundingClientRect();
+    var px = Math.min(r.width - SIZE, Math.max(0, x - r.left - SIZE / 2));
+    var py = Math.min(r.height - SIZE, Math.max(0, y - r.top - SIZE / 2));
+    dot.style.setProperty("--x", px + "px");
+    dot.style.setProperty("--y", py + "px");
+    return { x: px, y: py };
+  }
+
+  function nearest(px, py) {
+    var best = null, bd = 1e9;
+    nav.querySelectorAll("button").forEach(function (b) {
+      var br = b.getBoundingClientRect();
+      var nr = nav.getBoundingClientRect();
+      var cx = br.left + br.width / 2 - nr.left - SIZE / 2;
+      var cy = br.top + br.height / 2 - nr.top - SIZE / 2;
+      var d = (cx - px) * (cx - px) + (cy - py) * (cy - py);
+      if (d < bd) { bd = d; best = { b: b, x: cx, y: cy }; }
+    });
+    return best;
+  }
+
+  function mark(px, py) {
+    var b = nearest(px, py);
+    nav.querySelectorAll("button").forEach(function (x) { x.classList.remove("near"); });
+    if (b) b.b.classList.add("near");
+    return b;
+  }
+
+  nav.addEventListener("pointerdown", function (e) {
+    down = true;
+    dot.classList.remove("settle");
+    var p = place(e.clientX, e.clientY);
+    dot.classList.add("on");
+    mark(p.x, p.y);
+    try { nav.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  nav.addEventListener("pointermove", function (e) {
+    if (!down) return;
+    var p = place(e.clientX, e.clientY);
+    mark(p.x, p.y);
+  });
+
+  function release(e) {
+    if (!down) return;
+    down = false;
+    var p = place(e.clientX, e.clientY);
+    var b = mark(p.x, p.y);
+    if (b) { dot.style.setProperty("--x", b.x + "px"); dot.style.setProperty("--y", b.y + "px"); }
+    dot.classList.remove("on");
+    dot.classList.add("settle");
+    nav.querySelectorAll("button").forEach(function (x) { x.classList.remove("near"); });
+    setTimeout(function () { dot.classList.remove("settle"); }, 420);
+  }
+  window.addEventListener("pointerup", release);
+  window.addEventListener("pointercancel", release);
+})();
+
+/* ── theme ────────────────────────────────────────── */
+(function () {
+  var btn = document.getElementById("theme");
+  if (!btn) return;
+  btn.addEventListener("click", function () {
+    var next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("ok-theme", next); } catch (e) {}
+  });
+})();
+
 /* ── the bar itself lifts and expands under the finger ── */
 (function () {
   var nav = document.querySelector(".nav");

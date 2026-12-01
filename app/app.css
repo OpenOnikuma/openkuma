@@ -456,34 +456,44 @@ html[data-theme=light] #theme .ic-moon { display: none; }
 html[data-theme=light] #theme .ic-sun { display: block; }
 
 
-/* ── the bar expands as a glass sheet under the finger ── */
-.nav {
-  transition: transform .26s var(--ease), box-shadow .26s var(--ease),
-              background .26s var(--ease), border-color .26s var(--ease);
-  will-change: transform;
-}
-.nav.lift {
-  height: 80px;
-  bottom: 10px;
-  transform: scale(1.05);
-  border-color: rgba(255,255,255,.22);
+
+/* ── a small glass circle grows under the finger ────── */
+.nav { transition: transform .2s var(--ease), background .2s, border-color .2s; }
+.nav button { position: relative; z-index: 2; transition: transform .24s var(--ease), color .2s; }
+
+.nav-dot {
+  position: absolute;
+  left: 0; top: 0;
+  width: 46px; height: 46px;
+  margin: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  transform: translate(var(--x, 0px), var(--y, 0px)) scale(.4);
   background:
-    linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.04) 55%, rgba(255,255,255,.01) 100%),
-    rgba(24,24,27,.72);
+    radial-gradient(circle at 34% 26%, rgba(255,255,255,.30), rgba(255,255,255,.06) 46%, rgba(255,255,255,0) 70%),
+    rgba(255,255,255,.10);
+  border: 1px solid rgba(255,255,255,.28);
+  backdrop-filter: blur(10px) saturate(170%);
+  -webkit-backdrop-filter: blur(10px) saturate(170%);
   box-shadow:
-    0 40px 80px -24px rgba(0,0,0,.95),
-    inset 0 1px 0 rgba(255,255,255,.28),
-    inset 0 -1px 0 rgba(0,0,0,.4);
-  z-index: 30;
+    0 10px 24px -10px rgba(0,0,0,.8),
+    inset 0 1px 0 rgba(255,255,255,.35);
+  transition: transform .3s var(--ease), opacity .14s linear;
 }
-html[data-theme=light] .nav.lift {
+.nav-dot.on {
+  opacity: 1;
+  transform: translate(var(--x, 0px), var(--y, 0px)) scale(1.55);
+}
+.nav-dot.settle {
+  transform: translate(var(--x, 0px), var(--y, 0px)) scale(1.12);
+}
+html[data-theme=light] .nav-dot {
   background:
-    linear-gradient(180deg, rgba(255,255,255,.95), rgba(255,255,255,.7) 60%, rgba(255,255,255,.5) 100%),
-    rgba(255,255,255,.5);
-  border-color: rgba(0,0,0,.1);
+    radial-gradient(circle at 34% 26%, rgba(255,255,255,.95), rgba(255,255,255,.6) 46%, rgba(255,255,255,.25) 70%),
+    rgba(255,255,255,.6);
+  border-color: rgba(0,0,0,.10);
+  box-shadow: 0 10px 24px -12px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.9);
 }
-.nav.lift button { transform: scale(1.12); }
-.nav button svg, .nav button {
-  transition: transform .26s var(--ease), color .2s, background .2s;
-}
-.nav.lift button svg { transform: scale(1.22); }
+.nav button.near { color: var(--ink); transform: scale(1.12); }
