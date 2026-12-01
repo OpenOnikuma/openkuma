@@ -63,7 +63,12 @@ static enum ok_rc h_dev_info(struct ok_frame *req, struct ok_frame *resp, void *
     resp->payload[2] = (uint8_t)(g_audio.preamp_auto ? 1 : 0);
     resp->payload[3] = (uint8_t)(g_audio.mono ? 1 : 0);
     resp->payload[4] = (uint8_t)(g_audio.drc_on ? 1 : 0);
-    resp->payload[5] = 0;
+    {
+        extern const char *ok_app_version(void);
+        const char *v = ok_app_version();
+        /* '0','4' from "OpenKuma 0.4.1" -> major/minor packed */
+        resp->payload[5] = (uint8_t)((v[9] - '0') * 16 + (v[11] - '0'));
+    }
     return OK_OK;
 }
 

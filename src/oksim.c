@@ -26,6 +26,7 @@
 #include "ok_dsp.h"
 #include "ok_fit.h"
 #include "ok_app_audio.h"
+#include "ok_ota.h"
 #include <time.h>
 #include "ok_rcsp.h"
 
@@ -85,6 +86,98 @@ static void f_tick(struct ok_module *m)
 }
 
 static const struct ok_module_ops f_ops = { f_probe, f_init, f_tick, 0 };
+
+/* ---------- OTA policy ---------- */
+
+struct ota_mem {
+    uint8_t buf[4096];
+    uint32_t base;
+    uint8_t hash[16];
+};
+
+static int ota_mem_write(void *ctx, uint32_t off, const uint8_t *d, uint32_t len)
+{
+    struct ota_mem *m = ctx;
+    if (off < m->base) return -1;
+    if (off - m->base + len > sizeof(m->buf)) return -1;
+    memcpy(m->buf + (off - m->base), d, len);
+    return 0;
+}
+
+static int ota_mem_verify(void *ctx, const uint8_t expect[16])
+{
+    struct ota_mem *m = ctx;
+    return memcmp(m->hash, expect, 16);
+}
+
+static void test_ota(void)
+{
+    struct ok_ota o;
+    struct ota_mem mem;
+    uint8_t data[256];
+    int i;
+
+    g_case = "ota";
+    memset(&mem, 0, sizeof(mem));
+    mem.base = 0x10000;
+    for (i = 0; i < 256; i++) data[i] = (uint8_t)i;
+    for (i = 0; i < 16; i++) mem.hash[i] = (uint8_t)(0xA0 + i);
+
+    ok_ota_init(&o, ota_mem_write, ota_mem_verify, &mem);
+
+    check(ok_ota_begin(&o, 0x0, 256, mem.hash, 0x100000) == OK_E_INVAL,
+          "refuses a target that touches the boot layer");
+    check(ok_ota_begin(&o, 0x10000, 0, mem.hash, 0x100000) == OK_E_NOSPC,
+          "refuses a zero-length image");
+    check(ok_ota_begin(&o, 0x10000, 0x200000, mem.hash, 0x100000) == OK_E_NOSPC,
+          "refuses an oversize image");
+    check(ok_ota_begin(&o, 0x10000, 256, mem.hash, 0x100000) == OK_OK, "begin ok");
+
+    check(ok_ota_chunk(&o, 128, data, 128, 0) == OK_E_INVAL, "rejects out-of-order chunk");
+    check(ok_ota_chunk(&o, 0, data, 128, 0x1234) == OK_E_INVAL, "rejects bad crc");
+    check(ok_ota_chunk(&o, 0, data, 256, 0) == OK_E_INVAL, "rejects a bad crc before size");
+    check(ok_ota_chunk(&o, 0, data, 300, 0) == OK_E_NOSPC, "rejects an oversized chunk");
+
+    /* correct CRC for the first half */
+    {
+        uint16_t c = 0;
+        for (i = 0; i < 128; i++) {
+            c ^= (uint16_t)data[i] << 8;
+            for (int j = 0; j < 8; j++) c = (c & 0x8000) ? (uint16_t)((c << 1) ^ 0x1021) : (uint16_t)(c << 1);
+        }
+        check(ok_ota_chunk(&o, 0, data, 128, c) == OK_OK, "first chunk accepted");
+        uint16_t c2 = 0;
+        for (i = 128; i < 256; i++) {
+            c2 ^= (uint16_t)data[i] << 8;
+            for (int j = 0; j < 8; j++) c2 = (c2 & 0x8000) ? (uint16_t)((c2 << 1) ^ 0x1021) : (uint16_t)(c2 << 1);
+        }
+        check(ok_ota_chunk(&o, 128, data + 128, 128, c2) == OK_OK, "second chunk accepted");
+    }
+    check(o.state == OK_OTA_READY, "session ready after the last byte");
+    check(ok_ota_commit(&o) == OK_OK, "commit verifies the hash");
+    check(o.state == OK_OTA_COMMITTED, "session committed");
+    check(memcmp(mem.buf, data, 256) == 0, "written bytes match the image");
+
+    g_case = "ota rollback";
+    {
+        /* expected hash differs from what verify() computes -> must not commit */
+        uint8_t bad[16];
+        memcpy(bad, mem.hash, 16);
+        bad[0] ^= 0xFF;
+        ok_ota_init(&o, ota_mem_write, ota_mem_verify, &mem);
+        ok_ota_begin(&o, 0x10000, 128, bad, 0x100000);
+    }
+    {
+        uint16_t c = 0;
+        for (i = 0; i < 128; i++) {
+            c ^= (uint16_t)data[i] << 8;
+            for (int j = 0; j < 8; j++) c = (c & 0x8000) ? (uint16_t)((c << 1) ^ 0x1021) : (uint16_t)(c << 1);
+        }
+        ok_ota_chunk(&o, 0, data, 128, c);
+    }
+    check(ok_ota_commit(&o) == OK_E_INVAL, "hash mismatch fails the commit");
+    check(o.state == OK_OTA_FAILED, "failed session is not committed");
+}
 
 /* ---------- shipped RCSP handlers ---------- */
 
@@ -798,6 +891,7 @@ int main(void)
 {
     printf("oksim: OpenKuma kernel/shell emulator\n");
     test_peq();
+    test_ota();
     test_rcsp_handlers();
     test_fit();
     test_sound_quality();

@@ -17,6 +17,9 @@
 static struct ok_core g_core;
 static struct ok_boot_info g_boot;
 static struct ok_rcsp g_rcsp;
+
+/* Also serves as a build stamp: if this string is in the image, the layer is. */
+const char ok_fw_version[] = "OpenKuma 0.4.1";
 static u16 g_timer;
 static u32 g_ticks;
 
@@ -57,6 +60,38 @@ int ok_app_rcsp_feed(const u8 *data, u32 len)
     enum ok_rc ok = ok_rcsp_dispatch(&g_rcsp, data, len, &resp);
     return (int)ok;
 }
+
+/* Vendor RCSP hook path: one request frame in, one response frame out.
+ * Returns the response length, or 0 when the request was malformed (the
+ * caller then answers with a plain NAK rather than nothing). */
+int ok_app_rcsp_exchange(const unsigned char *in, unsigned int inlen,
+                         unsigned char *out, unsigned int cap)
+{
+    struct ok_frame req, resp;
+    int n;
+
+    if (!in || !out) return 0;
+    if (ok_frame_decode(in, inlen, &req) != OK_OK) return 0;
+
+    memset(&resp, 0, sizeof(resp));
+    enum ok_rc rc = ok_rcsp_dispatch(&g_rcsp, in, inlen, &resp);
+    if (rc == OK_E_NOTSUP) {
+        /* Answer explicitly: the app must distinguish "unknown" from "lost". */
+        resp.type = req.type;
+        resp.seq = req.seq;
+        resp.len = 1;
+        resp.payload[0] = 0x7F;
+    } else if (rc != OK_OK) {
+        resp.type = req.type;
+        resp.seq = req.seq;
+        resp.len = 1;
+        resp.payload[0] = (unsigned char)(0x80 | (unsigned char)(-rc));
+    }
+    n = ok_frame_encode(&resp, out, cap);
+    return n > 0 ? n : 0;
+}
+
+const char *ok_app_version(void) { return ok_fw_version; }
 
 u32 ok_app_uptime_ms(void) { return g_ticks * 10u; }
 int ok_app_safe_mode(void) { return g_boot.safe_mode; }
