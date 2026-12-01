@@ -19,6 +19,7 @@ void ok_peq_init(struct ok_peq *p, double sample_rate)
         p->band[i].freq_hz = f[i];
         p->band[i].gain_db = 0.0;
         p->band[i].q = 1.0;
+        p->band[i].type = OK_IIR_PEAK;
         p->sec[i].b0 = 1.0;
         p->sec[i].b1 = p->sec[i].b2 = p->sec[i].a1 = p->sec[i].a2 = 0.0;
     }
@@ -34,6 +35,77 @@ enum ok_rc ok_peq_set_band(struct ok_peq *p, int idx, double freq_hz, double gai
     p->band[idx].gain_db = gain_db;
     p->band[idx].q = q;
     return OK_OK;
+}
+
+static int biquad_peaking(struct ok_biquad *s, double fs, double f0, double gain_db, double q);
+
+enum ok_rc ok_peq_set_type(struct ok_peq *p, int idx, enum ok_iir_type type)
+{
+    if (idx < 0 || idx >= OK_PEQ_BANDS) return OK_E_INVAL;
+    if (type > OK_IIR_LOW_PASS) return OK_E_INVAL;
+    p->band[idx].type = type;
+    return OK_OK;
+}
+
+static int biquad_shelf(struct ok_biquad *s, double fs, double f0, double gain_db, int high)
+{
+    double A = pow(10.0, gain_db / 40.0);
+    double w0 = 2.0 * M_PI * f0 / fs;
+    double cw = cos(w0), sw = sin(w0);
+    double beta = 2.0 * sqrt(A) * (sw / 2.0) * sqrt(2.0);
+    double a0, b0, b1, b2, a1, a2;
+
+    if (!high) {
+        b0 = A * ((A + 1) - (A - 1) * cw + beta);
+        b1 = 2 * A * ((A - 1) - (A + 1) * cw);
+        b2 = A * ((A + 1) - (A - 1) * cw - beta);
+        a0 = (A + 1) + (A - 1) * cw + beta;
+        a1 = -2 * ((A - 1) + (A + 1) * cw);
+        a2 = (A + 1) + (A - 1) * cw - beta;
+    } else {
+        b0 = A * ((A + 1) + (A - 1) * cw + beta);
+        b1 = -2 * A * ((A - 1) + (A + 1) * cw);
+        b2 = A * ((A + 1) + (A - 1) * cw - beta);
+        a0 = (A + 1) - (A - 1) * cw + beta;
+        a1 = 2 * ((A - 1) - (A + 1) * cw);
+        a2 = (A + 1) - (A - 1) * cw - beta;
+    }
+    if (fabs(a0) < 1e-12) return -1;
+    s->b0 = b0 / a0; s->b1 = b1 / a0; s->b2 = b2 / a0;
+    s->a1 = a1 / a0; s->a2 = a2 / a0;
+    return 0;
+}
+
+static int biquad_pass(struct ok_biquad *s, double fs, double f0, double q, int high)
+{
+    double w0 = 2.0 * M_PI * f0 / fs;
+    double cw = cos(w0), sw = sin(w0);
+    double alpha = sw / (2.0 * q);
+    double a0 = 1.0 + alpha;
+    if (high) {
+        s->b0 = (1.0 + cw) / 2.0 / a0;
+        s->b1 = -(1.0 + cw) / a0;
+        s->b2 = (1.0 + cw) / 2.0 / a0;
+    } else {
+        s->b0 = (1.0 - cw) / 2.0 / a0;
+        s->b1 = (1.0 - cw) / a0;
+        s->b2 = (1.0 - cw) / 2.0 / a0;
+    }
+    s->a1 = -2.0 * cw / a0;
+    s->a2 = (1.0 - alpha) / a0;
+    return 0;
+}
+
+static int biquad_design(struct ok_biquad *s, double fs, const struct ok_peq_band *b)
+{
+    switch (b->type) {
+    case OK_IIR_PEAK:       return biquad_peaking(s, fs, b->freq_hz, b->gain_db, b->q);
+    case OK_IIR_LOW_SHELF:  return biquad_shelf(s, fs, b->freq_hz, b->gain_db, 0);
+    case OK_IIR_HIGH_SHELF: return biquad_shelf(s, fs, b->freq_hz, b->gain_db, 1);
+    case OK_IIR_HIGH_PASS:  return biquad_pass(s, fs, b->freq_hz, b->q, 1);
+    case OK_IIR_LOW_PASS:   return biquad_pass(s, fs, b->freq_hz, b->q, 0);
+    }
+    return -1;
 }
 
 static int biquad_peaking(struct ok_biquad *s, double fs, double f0, double gain_db, double q)
@@ -69,8 +141,7 @@ enum ok_rc ok_peq_commit(struct ok_peq *p)
 {
     int i;
     for (i = 0; i < OK_PEQ_BANDS; i++) {
-        if (biquad_peaking(&p->sec[i], p->fs, p->band[i].freq_hz,
-                           p->band[i].gain_db, p->band[i].q) != 0)
+        if (biquad_design(&p->sec[i], p->fs, &p->band[i]) != 0)
             return OK_E_INVAL;
     }
     return OK_OK;
@@ -115,6 +186,18 @@ double ok_peq_response_db(struct ok_peq *p, double freq_hz)
         mag *= sqrt((nr * nr + ni * ni) / den);
     }
     return 20.0 * log10(mag > 1e-12 ? mag : 1e-12);
+}
+
+double ok_peq_peak_db(struct ok_peq *p)
+{
+    double peak = -120.0;
+    int i;
+    for (i = 0; i <= 200; i++) {
+        double f = 20.0 * pow(1000.0, i / 200.0);
+        double v = ok_peq_response_db(p, f);
+        if (v > peak) peak = v;
+    }
+    return peak;
 }
 
 void ok_peq_preset_flat(struct ok_peq *p)

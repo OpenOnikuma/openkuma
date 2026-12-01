@@ -23,6 +23,7 @@
 #include "ok_peq_dsp.h"
 #include "ok_peq_f32.h"
 #include "ok_presets.h"
+#include "ok_dsp.h"
 #include <time.h>
 #include "ok_rcsp.h"
 
@@ -82,6 +83,102 @@ static void f_tick(struct ok_module *m)
 }
 
 static const struct ok_module_ops f_ops = { f_probe, f_init, f_tick, 0 };
+
+/* ---------- headroom, limiter, crossfeed, loudness ---------- */
+
+static void test_sound_quality(void)
+{
+    g_case = "preamp prevents clipping";
+    {
+        struct ok_peq p;
+        double peak, pre;
+        float g;
+        int n, over = 0;
+
+        ok_peq_init(&p, 48000.0);
+        ok_peq_set_type(&p, 0, OK_IIR_LOW_SHELF);
+        ok_peq_set_band(&p, 0, 60.0, 9.0, 0.7);
+        ok_peq_set_band(&p, 5, 1000.0, 6.0, 1.4);
+        ok_peq_commit(&p);
+
+        peak = ok_peq_peak_db(&p);
+        pre = ok_preamp_for_peak_db(peak, 0.5);
+        g = (float)ok_db_to_lin(pre);
+        check(pre < 0.0, "preamp is negative for a boosted preset");
+        check_near(peak + 0.5 + pre, 0.0, 0.01, "peak + margin + preamp == 0 dB");
+
+        ok_peq_reset(&p);
+        for (n = 0; n < 48000; n++) {
+            double x = sin(2.0 * M_PI * 60.0 * n / 48000.0);
+            double y = ok_peq_process(&p, x) * g;
+            if (fabs(y) > 1.0) over++;
+        }
+        check(over == 0, "full-scale input never clips after preamp");
+    }
+
+    g_case = "limiter";
+    {
+        struct ok_limiter lim;
+        int n, over = 0;
+        float peak_out = 0.0f;
+        ok_limiter_init(&lim, 48000.0, -1.0, -0.1, 0.5, 50.0);
+        for (n = 0; n < 48000; n++) {
+            float x = (float)(2.0 * sin(2.0 * M_PI * 100.0 * n / 48000.0));
+            float y = ok_limiter_process(&lim, x);
+            if (fabsf(y) > peak_out) peak_out = fabsf(y);
+            if (fabsf(y) > 0.990f) over++;
+        }
+        check(over == 0, "limiter never exceeds the ceiling on 2x overload");
+        check(peak_out > 0.7f, "limiter does not mute the signal");
+        check(lim.gain < 1.0f, "gain reduction is active");
+    }
+
+    g_case = "crossfeed";
+    {
+        struct ok_crossfeed c;
+        int n;
+        float l, r, peak_r_low = 0, peak_r_high = 0;
+        /* measure the opposite-channel level at 1 kHz and 10 kHz */
+        for (int pass = 0; pass < 2; pass++) {
+            double f = pass ? 10000.0 : 1000.0;
+            float peak = 0;
+            ok_crossfeed_init(&c, 48000.0, 700.0, 0.25, 0.3);
+            for (n = 0; n < 24000; n++) {
+                l = (float)sin(2.0 * M_PI * f * n / 48000.0);
+                r = 0.0f;
+                ok_crossfeed_process(&c, &l, &r);
+                if (n > 8000 && fabsf(r) > peak) peak = fabsf(r);
+            }
+            if (pass) peak_r_high = peak; else peak_r_low = peak;
+        }
+        check(peak_r_low > 0.05f && peak_r_low < 0.4f, "crossfeed mixes a moderate amount");
+        check(peak_r_high < peak_r_low * 0.6f, "crossfeed rolls off at 10 kHz");
+    }
+
+    g_case = "loudness";
+    {
+        struct ok_loudness ln;
+        struct ok_peq ref;
+        int n;
+        float l[480], r[480];
+        double amp_low_quiet = 0, amp_low_loud = 0;
+
+        ok_loudness_init(&ln, 6.0, 3.0);
+        ok_loudness_set_volume(&ln, 0.5f);
+        for (n = 0; n < 480; n++) { l[n] = (float)sin(2.0 * M_PI * 100.0 * n / 48000.0); r[n] = l[n]; }
+        ok_loudness_process(&ln, l, r, 480, 48000.0);
+        for (n = 200; n < 480; n++) if (fabs(l[n]) > amp_low_quiet) amp_low_quiet = fabs(l[n]);
+
+        ok_loudness_set_volume(&ln, 1.0f);
+        for (n = 0; n < 480; n++) { l[n] = (float)sin(2.0 * M_PI * 100.0 * n / 48000.0); r[n] = l[n]; }
+        ok_loudness_process(&ln, l, r, 480, 48000.0);
+        for (n = 200; n < 480; n++) if (fabs(l[n]) > amp_low_loud) amp_low_loud = fabs(l[n]);
+
+        check(amp_low_quiet > amp_low_loud * 1.1, "quiet volume lifts the bass");
+        check(amp_low_loud > 0.9, "full volume leaves the signal alone");
+        (void)ref;
+    }
+}
 
 /* ---------- stock tuning: extracted from the dumped firmware ---------- */
 
@@ -525,6 +622,7 @@ int main(void)
 {
     printf("oksim: OpenKuma kernel/shell emulator\n");
     test_peq();
+    test_sound_quality();
     test_stock_preset();
     test_precision();
     test_peq_fx();
