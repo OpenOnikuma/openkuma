@@ -2,15 +2,27 @@
 <p>The only way to brick this chip is to damage the boot layer. Everything here is built around never touching it.</p>
 
 <table>
-<tr><th>Failure</th><th>What happens</th></tr>
+<thead><tr><th>Failure</th><th>What happens</th></tr></thead>
+<tbody>
 <tr><td>Module has no data</td><td>reports <code>UNAVAILABLE</code>, core keeps running</td></tr>
 <tr><td>Module init hangs</td><td>supervisor marks it <code>FAULTED</code> at its budget</td></tr>
 <tr><td>Two bad boots</td><td>safe mode, optional modules off</td></tr>
 <tr><td>Power cut during update</td><td>boot layer was never erased; device still boots</td></tr>
 <tr><td>OTA chunk fails</td><td>old image untouched, commit only after hash</td></tr>
 <tr><td>OTA writes below 0x1000</td><td>rejected by the state machine</td></tr>
-<tr><td>Malformed app packet</td><td>NAK 0x7F, no state change</td></tr>
+<tr><td>Malformed app packet</td><td>NAK <code>0x7F</code>, no state change</td></tr>
+<tr><td>Bad image structure</td><td>packer refuses to produce it; gate fails</td></tr>
+</tbody>
 </table>
+
+<h3>Two-stage flashing</h3>
+<pre><span class="c"># stage 1 — prove the toolchain on hardware with zero risk</span>
+b2tool flashwrite stock.bin
+<span class="c"># if it boots: packer, protocol, loader are all correct</span>
+
+<span class="c"># stage 2 — only the application area changes</span>
+b2tool flashapp openkuma.bin 0xd7400
+<span class="c"># boot layer, VM, BTIF and key_mac are never erased</span></pre>
 
 <div class="grid2">
   <div class="card"><h4>Verified before shipping</h4><p>The boot-structure gate runs on every release and refuses images with a wrong entry address, overlapping regions, bad CRCs or a touched <code>key_mac</code>.</p></div>

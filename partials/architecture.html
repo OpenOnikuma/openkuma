@@ -10,9 +10,16 @@
 <span class="k">flashapp</span> rewrites 0x1000..end only — a power cut mid-update
 still leaves a bootable device.</pre>
 
+<h3>Module lifecycle</h3>
+<pre><span class="c">register</span> → <span class="c">probe()</span> ─┬─ OK ────────→ init() → tick()      <span class="k">running</span>
+                 ├─ UNAVAILABLE → stays out of the path   <span class="c">missing data</span>
+                 └─ timeout ────→ FAULTED                 <span class="c">contained</span>
+
+two failed boots → <span class="k">safe mode</span>: core alive, optional modules off</pre>
+
 <div class="grid2">
-  <div class="card"><h4>Fault containment</h4><p>Every optional module reports <code>probe()</code>. Missing calibration data means <code>UNAVAILABLE</code>, never a hung boot. This came from hanging a real device with ANC enabled and no coefficients.</p></div>
-  <div class="card"><h4>Safe mode</h4><p>Two failed boots and the supervisor keeps the core alive with optional modules disabled, so buttons, USB and Bluetooth still come up.</p></div>
+  <div class="card"><h4>Fault containment</h4><p>Every optional module answers <code>probe()</code>. Missing calibration data means <code>UNAVAILABLE</code>, never a hung boot. This came from hanging a real device with ANC enabled and no coefficients.</p></div>
+  <div class="card"><h4>Bounded init</h4><p>Each module's init runs against a budget. Over budget is a fault, not a hang: the supervisor marks it and moves on, so a stuck module cannot take the buttons with it.</p></div>
   <div class="card"><h4>Verified by simulation</h4><p><code>b2verify</code> models the loader: directory CRCs, chain overlaps, entry address, region bounds. It passes the factory image 17/17, which is what makes the model worth trusting.</p></div>
   <div class="card"><h4>One cipher, proven</h4><p>The scrambler is checked as the exact inverse on the factory image every run, not just against its own output.</p></div>
 </div>

@@ -4,14 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenKuma — open firmware for the Onikuma B2</title>
-<meta name="description" content="Open firmware, tooling and an audio DSP stack for the Onikuma/Onikuma B2 headset on JieLi JL7018M8.">
+<meta name="description" content="Open firmware, tooling and an audio DSP stack for the Onikuma B2 headset on JieLi JL7018M8 / AC701N.">
+<meta property="og:title" content="OpenKuma — open firmware for the Onikuma B2">
+<meta property="og:description" content="Recovered flash format, open flasher, measurable DSP chain. 1 MiB, 48k assertions, boot layer untouched.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@300;400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+<script src="app.js" defer></script>
 </head>
 <body>
+
+<div class="grid-bg" aria-hidden="true"></div>
+<div class="glow" aria-hidden="true"></div>
 
 <header class="bar">
   <a class="mark" href="/">Open<span>Kuma</span></a>
@@ -19,45 +25,140 @@
     <button hx-get="partials/architecture.html" class="on">Architecture</button>
     <button hx-get="partials/sound.html">Sound</button>
     <button hx-get="partials/safety.html">Safety</button>
+    <button hx-get="partials/protocol.html">Protocol</button>
     <button hx-get="partials/build.html">Build</button>
     <button hx-get="partials/status.html">Status</button>
   </nav>
-  <a class="gh" href="https://github.com/OpenOnikuma">GitHub ↗</a>
+  <a class="gh" href="https://github.com/OpenOnikuma/openkuma">GitHub ↗</a>
 </header>
 
 <main>
+
+  <!-- ── hero ───────────────────────────────────────────── -->
   <section class="hero">
-    <p class="kicker">JL7018M8 · 1 MiB NOR · pi32v2 @ 160 MHz</p>
-    <h1>Open firmware<br>for a closed<br><em>headset.</em></h1>
-    <p class="lede">
+    <p class="kicker reveal">JL7018M8 · 1 MiB NOR · pi32v2 @ 160 MHz</p>
+    <h1 class="reveal">
+      <span class="l1">Open firmware</span>
+      <span class="l2">for a closed</span>
+      <span class="l3"><em>headset.</em></span>
+    </h1>
+    <p class="lede reveal">
       A consumer Bluetooth headset ships a fixed tuning, a Windows-only flasher
       and no way back. OpenKuma replaces the application layer, keeps the factory
       boot layer byte-identical, and does the audio maths in the open.
     </p>
-    <dl class="stats">
-      <div><dt>1 MiB</dt><dd>total flash</dd></div>
-      <div><dt>48 170</dt><dd>host assertions</dd></div>
-      <div><dt>17 / 17</dt><dd>boot-structure checks</dd></div>
-      <div><dt>0 B</dt><dd>boot-layer delta</dd></div>
+
+    <dl class="stats reveal">
+      <div><dt data-count="1" data-suffix=" MiB">1 MiB</dt><dd>total flash</dd></div>
+      <div><dt data-count="48170" data-sep="1">48 170</dt><dd>host assertions</dd></div>
+      <div><dt data-count="17" data-suffix=" / 17">17 / 17</dt><dd>boot-structure checks</dd></div>
+      <div><dt data-count="0" data-suffix=" B">0 B</dt><dd>boot-layer delta</dd></div>
     </dl>
+
+    <div class="scroll-cue reveal"><span></span>scroll</div>
   </section>
 
-  <section id="panel" class="panel" aria-live="polite"
-          hx-get="partials/architecture.html" hx-trigger="load" hx-swap="innerHTML">
-    <div class="hx-empty">Loading…</div>
+  <!-- ── flash map ──────────────────────────────────────── -->
+  <section class="flash reveal" id="flash">
+    <header class="sec-head">
+      <p class="kicker">the whole device, 1 048 576 bytes</p>
+      <h2>One megabyte, <strong>mapped</strong>.</h2>
+      <p>Every region below was measured from the image, not estimated. The boot
+        layer is the only thing that can brick the device, so it is never erased.</p>
+    </header>
+
+    <div class="map" id="map">
+      <div class="seg boot" style="--w:0.4%" data-name="Boot layer" data-info="0x000000–0x001000 · uboot, isd_config, key_mac directory · factory, byte-identical">
+        <span class="tag-l">boot</span>
+      </div>
+      <div class="seg app" style="--w:83.7%" data-name="Application + resources" data-info="0x001000–0x0d7400 · 877 564 B · our app, factory prompts, EQ config">
+        <span class="tag-l">app + resources</span>
+      </div>
+      <div class="seg vm" style="--w:15.3%" data-name="VM" data-info="0x0d7400–0x0fe27a · 160 512 B · user settings, untouched by app-only updates">
+        <span class="tag-l">vm</span>
+      </div>
+      <div class="seg btif" style="--w:0.4%" data-name="BTIF" data-info="0x0fe27a–0x0ff27a · 4 096 B · Bluetooth configuration">
+        <span class="tag-l">btif</span>
+      </div>
+      <div class="seg key" style="--w:0.4%" data-name="key_mac" data-info="0x0fff00–0x100000 · 4 096 B · identity, kept in the clear — the packer must not scramble it">
+        <span class="tag-l">key</span>
+      </div>
+    </div>
+    <div class="map-readout" id="map-out">
+      <strong>hover a region</strong>
+      <span>the layout is verified by <code>b2verify</code> on every build</span>
+    </div>
+
+    <div class="facts">
+      <div><span class="mono">4 B</span><p>free before VM. Every new feature starts by removing something else.</p></div>
+      <div><span class="mono">+1 660 B</span><p>our whole application over the factory one, RCSP included.</p></div>
+      <div><span class="mono">1 300 B</span><p>the DSP hook that put the chain into the music path.</p></div>
+    </div>
   </section>
+
+  <!-- ── reverse engineering ────────────────────────────── -->
+  <section class="rev reveal">
+    <header class="sec-head">
+      <p class="kicker">no documentation existed</p>
+      <h2>Everything here was <strong>recovered</strong>.</h2>
+      <p>JieLi publishes no image format and the flashing tool is Windows-only.
+        The layout below came out of a dump and a lot of staring.</p>
+    </header>
+
+    <ol class="steps">
+      <li><span class="n">01</span><h3>The cipher</h3><p>An SFC keystream over 32-byte blocks, key XORed with the block offset. Brute-forced to <code>0x36EF</code> from the app directory header.</p></li>
+      <li><span class="n">02</span><h3>The directory</h3><p>32-byte entries: name, extent, flags, and a CRC16 over bytes 2–31. A second, ENC-scrambled layer with key <code>0xFFFF</code> holds the boot files.</p></li>
+      <li><span class="n">03</span><h3>The trap</h3><p><code>key_mac</code> sits at <code>0xFFF00</code> and the factory leaves it in the clear. Scrambling it — which every early build did — is the kind of bug that costs a boot.</p></li>
+      <li><span class="n">04</span><h3>The gate</h3><p><code>b2verify</code> models the loader and must pass the factory image before it is allowed to judge ours. It caught the <code>key_mac</code> bug.</p></li>
+    </ol>
+  </section>
+
+  <!-- ── chain ──────────────────────────────────────────── -->
+  <section class="chain reveal">
+    <header class="sec-head">
+      <p class="kicker">44.1 / 48 kHz · stereo · float32</p>
+      <h2>The signal <strong>path</strong>.</h2>
+    </header>
+
+    <div class="flow">
+      <div class="node">s16<small>in</small></div>
+      <div class="link"><i></i></div>
+      <div class="node">preamp<small>auto headroom</small></div>
+      <div class="link"><i></i></div>
+      <div class="node accent">10-band PEQ<small>peak · shelf · HP · LP</small></div>
+      <div class="link"><i></i></div>
+      <div class="node">loudness<small>volume-tied</small></div>
+      <div class="link"><i></i></div>
+      <div class="node">crossfeed<small>400–2 000 Hz</small></div>
+      <div class="link"><i></i></div>
+      <div class="node">limiter<small>−0.1 dBFS</small></div>
+      <div class="link"><i></i></div>
+      <div class="node">balance<small>mono</small></div>
+      <div class="link"><i></i></div>
+      <div class="node">s16<small>out</small></div>
+    </div>
+
+    <p class="note">System tones never enter this path — they travel through a different handler. Prompts and call audio stay untouched without a flag anyone can forget.</p>
+  </section>
+
+  <!-- ── tabs ───────────────────────────────────────────── -->
+  <section class="panel-wrap reveal">
+    <header class="sec-head tight">
+      <p class="kicker">detail</p>
+      <h2>Pick a <strong>layer</strong>.</h2>
+    </header>
+    <div id="panel" class="panel" aria-live="polite"
+         hx-get="partials/architecture.html" hx-trigger="load" hx-swap="innerHTML">
+      <div class="hx-empty">Loading…</div>
+    </div>
+  </section>
+
 </main>
 
 <footer>
-  <p>MIT for our code. Vendor SDK, factory dump and vendor tools are not redistributed. Not affiliated with Onikuma, Onikuma or JieLi.</p>
+  <p>MIT for our code. Vendor SDK, factory dump and vendor tools are not redistributed — <code>b2res</code> rebuilds what the build needs from your own device.</p>
   <p class="mono">OpenOnikuma / openkuma</p>
 </footer>
 
-<script>
-  document.querySelector('.tabs').addEventListener('htmx:afterRequest', e => {
-    document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('on'));
-    e.detail.elt.classList.add('on');
-  });
-</script>
 </body>
 </html>
