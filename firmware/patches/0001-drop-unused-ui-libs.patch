@@ -1,0 +1,14 @@
+--- a/Makefile
++++ b/Makefile
+@@ -978,11 +978,6 @@
+ 	cpu/br28/liba/jla_codec_lib.a \
+ 	cpu/br28/liba/opus_enc_lib.a \
+ 	cpu/br28/liba/update.a \
+-	cpu/br28/liba/ui_dot.a \
+-	cpu/br28/liba/ui_cpu.a \
+-	cpu/br28/liba/ui_draw.a \
+-	cpu/br28/liba/font.a \
+-	cpu/br28/liba/res.a \
+ 	--end-group \
+ 	-Tcpu/br28/sdk.ld \
+ 	-M=cpu/br28/tools/sdk.map \

@@ -32,6 +32,23 @@ echo "overlay -> $SDK"
 done
 
 echo
+echo "patches"
+if [ -d "$HERE/patches" ]; then
+    for p in "$HERE"/patches/*.patch; do
+        [ -e "$p" ] || continue
+        if patch -d "$SDK" -p1 --dry-run -f -s < "$p" >/dev/null 2>&1; then
+            patch -d "$SDK" -p1 -s < "$p"
+            echo "  applied  $(basename "$p")"
+        elif patch -d "$SDK" -p1 -R --dry-run -f -s < "$p" >/dev/null 2>&1; then
+            echo "  already  $(basename "$p")"
+        else
+            echo "  FAILED   $(basename "$p") — apply by hand" >&2
+            exit 1
+        fi
+    done
+fi
+
+echo
 echo "done. build with:"
 echo "  export PATH=/opt/jieli/pi32v2/bin:\$PATH"
 echo "  make -C $SDK -j\$(nproc)"

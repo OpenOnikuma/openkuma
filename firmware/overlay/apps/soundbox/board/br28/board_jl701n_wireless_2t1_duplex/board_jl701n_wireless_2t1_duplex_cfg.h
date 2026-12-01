@@ -406,7 +406,7 @@ DAC硬件上的连接方式,可选的配置：
 /*MIC LDO电流档位设置：0:0.625ua    1:1.25ua    2:1.875ua    3:2.5ua*/
 #define TCFG_AUDIO_ADC_LD0_SEL				2
 
-#define TCFG_AUDIO_NOISE_GATE				DISABLE_THIS_MOUDLE
+#define TCFG_AUDIO_NOISE_GATE				ENABLE_THIS_MOUDLE
 
 /*PDM数字MIC配置*/
 #define TCFG_AUDIO_PLNK_SCLK_PIN			IO_PORTA_04
@@ -1362,7 +1362,7 @@ DAC硬件上的连接方式,可选的配置：
 #define MUSIC_EXT_EQ_AFTER_DRC              0     //drc后的eq
 #define TCFG_PHASER_GAIN_AND_CH_SWAP_ENABLE 0     //gain和smix模块
 
-#define AUDIO_SPECTRUM_CONFIG     	0  //频响能量值获取接口
+#define AUDIO_SPECTRUM_CONFIG     	1  //频响能量值获取接口
 #define AUDIO_MIDI_CTRL_CONFIG    	0  //midi电子琴接口使能
 
 #define BASS_AND_TREBLE_ENABLE            0//旋钮调eq调节接口使能(高音、低音eq/drc使能, 使能后，相关参数有效果文件配置)
