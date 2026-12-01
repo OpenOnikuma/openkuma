@@ -22,6 +22,7 @@
 #include "ok_peq_fx.h"
 #include "ok_peq_dsp.h"
 #include "ok_peq_f32.h"
+#include "ok_presets.h"
 #include <time.h>
 #include "ok_rcsp.h"
 
@@ -81,6 +82,54 @@ static void f_tick(struct ok_module *m)
 }
 
 static const struct ok_module_ops f_ops = { f_probe, f_init, f_tick, 0 };
+
+/* ---------- stock tuning: extracted from the dumped firmware ---------- */
+
+static void test_stock_preset(void)
+{
+    struct ok_peq p;
+    /* Reference values computed independently from the parsed blob. */
+    static const struct { double f, want; } ref[] = {
+        {    20.0, -3.64 }, {    50.0, -4.45 }, {   100.0, -4.97 },
+        {   200.0, -5.09 }, {   500.0, +0.30 }, {  1000.0, -1.66 },
+        {  2000.0, -3.66 }, {  4000.0, -2.79 }, {  8000.0, -1.82 },
+        { 16000.0, -1.37 },
+    };
+    int i;
+
+    g_case = "stock preset";
+    ok_peq_init(&p, 48000.0);
+    ok_preset_stock_b2(&p);
+    for (i = 0; i < 10; i++) {
+        double got = ok_peq_response_db(&p, ref[i].f);
+        check_near(got, ref[i].want, 0.02, "stock curve matches the parsed blob");
+    }
+
+    g_case = "stock global gain";
+    check_near(OK_STOCK_GLOBAL_GAIN_DB, -7.0, 0.001, "vendor global gain");
+
+    g_case = "deltas are small";
+    {
+        struct ok_peq d;
+        double worst = 0.0;
+        ok_peq_init(&d, 48000.0);
+        ok_preset_delta_harman(&d);
+        for (i = 0; i < 40; i++) {
+            double f = 20.0 * pow(1000.0, i / 39.0);
+            double v = fabs(ok_peq_response_db(&d, f));
+            if (v > worst) worst = v;
+        }
+        check(worst < 3.0, "harman delta stays under 3 dB");
+        ok_preset_delta_game(&d);
+        worst = 0.0;
+        for (i = 0; i < 40; i++) {
+            double f = 20.0 * pow(1000.0, i / 39.0);
+            double v = fabs(ok_peq_response_db(&d, f));
+            if (v > worst) worst = v;
+        }
+        check(worst < 5.0, "game delta stays under 5 dB");
+    }
+}
 
 /* ---------- numerical accuracy: gain error and residual per path ---------- */
 
@@ -476,6 +525,7 @@ int main(void)
 {
     printf("oksim: OpenKuma kernel/shell emulator\n");
     test_peq();
+    test_stock_preset();
     test_precision();
     test_peq_fx();
     test_rcsp();

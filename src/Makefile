@@ -2,7 +2,7 @@ CC ?= cc
 CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Werror
 LDLIBS = -lm
 
-SRC = ok_core.c ok_peq.c ok_peq_fx.c ok_peq_dsp.c ok_peq_f32.c ok_rcsp.c
+SRC = ok_core.c ok_peq.c ok_peq_fx.c ok_peq_dsp.c ok_peq_f32.c ok_presets.c ok_rcsp.c
 OBJ = $(SRC:.c=.o)
 
 all: oksim
