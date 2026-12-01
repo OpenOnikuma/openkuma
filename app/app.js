@@ -151,59 +151,47 @@
   });
 })();
 
-/* ── glass lens on press-and-drag over the bottom bar ── */
+/* ── the bar itself lifts and expands under the finger ── */
 (function () {
   var nav = document.querySelector(".nav");
   var phone = document.querySelector(".phone");
   if (!nav || !phone) return;
 
-  var SCALE = 2.0, R = 64;
-  var lens = null, inner = null, clone = null, active = false;
+  var LIFT = 1.05;
+  var down = false, sx = 0, sy = 0, ox = 50, oy = 50;
 
-  function build() {
-    lens = document.createElement("div");
-    lens.className = "lens";
-    inner = document.createElement("div");
-    inner.className = "lens-inner";
-    clone = nav.cloneNode(true);
-    clone.style.width = nav.offsetWidth + "px";
-    clone.style.left = "0";
-    clone.style.bottom = "auto";
-    inner.appendChild(clone);
-    lens.appendChild(inner);
-    phone.appendChild(lens);
-  }
-
-  function place(x, y) {
-    var r = phone.getBoundingClientRect();
-    var nx = x - r.left, ny = y - r.top;
-    lens.style.left = nx + "px";
-    lens.style.top = ny + "px";
-    var navLeft = nav.offsetLeft, navTop = nav.offsetTop;
-    inner.style.transform =
-      "translate(" + (R - (nx - navLeft) * SCALE) + "px," + (R - (ny - navTop) * SCALE) + "px) scale(" + SCALE + ")";
-  }
-
-  function start(e) {
-    if (!lens) build();
-    active = true;
-    nav.classList.add("pressed");
-    place(e.clientX, e.clientY);
-    requestAnimationFrame(function () { lens.classList.add("on"); });
-  }
-  function move(e) { if (active) place(e.clientX, e.clientY); }
-  function end() {
-    if (!active) return;
-    active = false;
-    nav.classList.remove("pressed");
-    lens.classList.remove("on");
+  function originAt(x, y) {
+    var r = nav.getBoundingClientRect();
+    // read the point relative to the *unscaled* bar
+    var base = nav.getBoundingClientRect();
+    var px = (x - base.left) / base.width;
+    var py = (y - base.top) / base.height;
+    ox = Math.min(92, Math.max(8, px * 100));
+    oy = Math.min(88, Math.max(12, py * 100));
+    nav.style.transformOrigin = ox + "% " + oy + "%";
   }
 
   nav.addEventListener("pointerdown", function (e) {
+    if (!nav.dataset.base) nav.dataset.base = "1";
+    down = true;
+    sx = e.clientX; sy = e.clientY;
+    originAt(e.clientX, e.clientY);
+    nav.classList.add("lift");
     try { nav.setPointerCapture(e.pointerId); } catch (err) {}
-    start(e);
   });
-  nav.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", end);
-  window.addEventListener("pointercancel", end);
+
+  nav.addEventListener("pointermove", function (e) {
+    if (!down) return;
+    var dx = e.clientX - sx, dy = e.clientY - sy;
+    nav.style.transform = "translate(" + dx * 0.6 + "px," + dy * 0.3 + "px) scale(" + LIFT + ")";
+  });
+
+  function release() {
+    if (!down) return;
+    down = false;
+    nav.classList.remove("lift");
+    nav.style.transform = "";
+  }
+  window.addEventListener("pointerup", release);
+  window.addEventListener("pointercancel", release);
 })();
