@@ -1098,7 +1098,7 @@ DAC硬件上的连接方式,可选的配置：
 //*********************************************************************************//
 //                                  AI配置                                       //
 //*********************************************************************************//
-// #define CONFIG_APP_BT_ENABLE // AI功能、流程总开关  (OpenKuma: RCSP costs +54 KB, see docs/OTA.md)
+#define CONFIG_APP_BT_ENABLE // AI功能、流程总开关  (OpenKuma: enables RCSP, the app link)
 
 ///注意：以下功能配置只选其一
 #ifdef CONFIG_APP_BT_ENABLE

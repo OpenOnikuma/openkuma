@@ -122,6 +122,7 @@ def main() -> int:
     ap.add_argument("--p11", type=Path)
     ap.add_argument("--p11-ex", type=Path)
     ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--drop", default="", help="comma-separated resource names to omit")
     ap.add_argument("--verify", action="store_true")
     a = ap.parse_args()
 
@@ -163,6 +164,16 @@ def main() -> int:
         ("p11_code_ex.", p11_ex, FL_FILE),
     ]
     resources = [(n, d, f) for (n, d, f) in resources if d]
+    drops = [x.strip() for x in (a.drop or "").split(",") if x.strip()]
+    if drops:
+        kept = []
+        for (n, d, f) in resources:
+            name = n.split(".")[0]
+            if any(name == x or n == x for x in drops):
+                print(f"  dropped        {n}")
+                continue
+            kept.append((n, d, f))
+        resources = kept
 
     # --- compute end of resources, then VM / BTIF offsets ---
     # Entries are packed back-to-back: an entry's esize is exactly the distance to
