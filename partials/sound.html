@@ -1,0 +1,25 @@
+<h2>Audio maths, <strong>measured</strong>.</h2>
+<p>The stock tuning is a fixed nine-band curve with a −7 dB global gain. OpenKuma replaces it with a chain that can be measured, fitted and corrected against quantisation.</p>
+
+<pre>s16 → float → preamp → 10-band PEQ → loudness → crossfeed
+    → limiter → balance → mono → s16</pre>
+
+<h3>Numeric format, decided by measurement</h3>
+<table>
+<tr><th>Format</th><th>Gain error @ 50 Hz</th><th>Residual</th></tr>
+<tr><td>int32 DF1</td><td class="num">−0.0754 dB</td><td class="num">31.8 dB</td></tr>
+<tr><td>float32 DF2T</td><td class="num">+0.0036 dB</td><td class="num">59.5 dB</td></tr>
+<tr><td>int64 DF2T</td><td class="num">+0.0004 dB</td><td class="num">74.4 dB</td></tr>
+</table>
+<p>float32 ships: its gain error is two orders of magnitude below audibility, the core has a single-precision FPU, and double would be soft-float on this silicon.</p>
+
+<h3>Fitting with quantisation correction</h3>
+<p>A Gauss-Newton least-squares fit with Levenberg damping, then an outer loop that quantises the coefficients to the format actually used and refits against the realised error.</p>
+<table>
+<tr><th>Metric</th><th>Before</th><th>After</th></tr>
+<tr><td>Max error vs target</td><td class="num">2.892 dB</td><td class="num">0.409 dB</td></tr>
+<tr><td>Realised, after quantisation</td><td class="num">0.0138 dB</td><td class="num">0.00156 dB</td></tr>
+</table>
+
+<h3>Clipping is arithmetic, not taste</h3>
+<p>A +9 dB boost at 60 Hz overflows the scale. The chain scans its own response, computes the preamp that keeps the peak under 0 dBFS, and a limiter sits at the end as a second line of defence: 0 of 48 000 samples clipped in the overload test.</p>

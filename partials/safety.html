@@ -1,0 +1,18 @@
+<h2>Designed so a mistake is <strong>recoverable</strong>.</h2>
+<p>The only way to brick this chip is to damage the boot layer. Everything here is built around never touching it.</p>
+
+<table>
+<tr><th>Failure</th><th>What happens</th></tr>
+<tr><td>Module has no data</td><td>reports <code>UNAVAILABLE</code>, core keeps running</td></tr>
+<tr><td>Module init hangs</td><td>supervisor marks it <code>FAULTED</code> at its budget</td></tr>
+<tr><td>Two bad boots</td><td>safe mode, optional modules off</td></tr>
+<tr><td>Power cut during update</td><td>boot layer was never erased; device still boots</td></tr>
+<tr><td>OTA chunk fails</td><td>old image untouched, commit only after hash</td></tr>
+<tr><td>OTA writes below 0x1000</td><td>rejected by the state machine</td></tr>
+<tr><td>Malformed app packet</td><td>NAK 0x7F, no state change</td></tr>
+</table>
+
+<div class="grid2">
+  <div class="card"><h4>Verified before shipping</h4><p>The boot-structure gate runs on every release and refuses images with a wrong entry address, overlapping regions, bad CRCs or a touched <code>key_mac</code>.</p></div>
+  <div class="card"><h4>Honest status</h4><p>The image has never been booted on hardware. The one pair available is unreachable over USB. Until that changes, this project claims verification, not operation.</p></div>
+</div>
