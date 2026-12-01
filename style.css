@@ -116,6 +116,8 @@ body {
   transition: color .2s;
 }
 .gh:hover { color: var(--accent); }
+.app-link { color: var(--accent); margin-left: 1.4rem; }
+.app-link:hover { filter: brightness(1.15); }
 
 /* ── layout ──────────────────────────────────────────── */
 
