@@ -1,25 +1,42 @@
 <h2>Bring your own <strong>dump</strong>.</h2>
-<p>The vendor SDK, the factory firmware dump and the Windows tools built from them are not redistributed. Everything else is here.</p>
+<p>The vendor SDK, the factory firmware dump and the Windows tools built from them are not redistributed. Everything else is here, and the build starts from a file you read off your own device.</p>
 
 <pre><span class="c"># read the device while it sits in UBOOT mode</span>
 b2tool dump stock.bin
 
-<span class="c"># build the application, pack it around the factory boot layer</span>
+<span class="c"># pull the factory resources out of that dump</span>
+tools/b2res.py stock.bin build/res
+
+<span class="c"># build the app, pack it around the factory boot layer</span>
 ./build.sh
-python3 tools/b2pack.py --stock stock.bin --app app.bin --out openkuma.bin
+tools/b2pack.py --stock stock.bin --app app.bin \
+    --tone build/res/tone --eq build/res/eq_cfg_hw.bin \
+    --cfg-tool build/res/cfg_tool.bin --p11 build/res/p11_code.bin \
+    --drop eq_cfg_h1,eq_cfg_h2,eq_cfg_h3,p11_code_ex \
+    --out openkuma.bin --verify
 
 <span class="c"># structural gate: refuses a wrong image</span>
-python3 tools/b2verify.py openkuma.bin stock.bin app.bin
+tools/b2verify.py openkuma.bin stock.bin app.bin
 
 <span class="c"># update only the application area</span>
 b2tool flashapp openkuma.bin 0xd7400</pre>
 
+<h3>One command runs the whole gate</h3>
+<pre>./tools/check.sh
+<span class="c">== host suite ==</span>    48170 passed, 0 failed
+<span class="c">== pack ==</span>          all entry CRCs ok · payload match
+<span class="c">== boot structure ==</span> 17 passed, 0 failed
+<span class="c">== ok ==</span></pre>
+
 <h3>What is in the box</h3>
 <table>
-<tr><th>Path</th><th>What it does</th></tr>
-<tr><td><code>b2tool</code></td><td>single C binary: SG_IO, CRC16, loader upload, dump, flash, verify</td></tr>
+<thead><tr><th>Path</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>b2tool</code></td><td>single C binary: SG_IO, CRC16, loader upload, dump, flash, verify, app-only update</td></tr>
 <tr><td><code>b2pack</code></td><td>rebuilds a 1 MiB image around the factory boot layer</td></tr>
 <tr><td><code>b2verify</code></td><td>boot-structure gate, 17 checks, control-tested on the factory image</td></tr>
-<tr><td><code>src/</code></td><td>portable C: PEQ, chain, presets, RCSP, OTA, supervisor</td></tr>
-<tr><td><code>firmware/</code></td><td>board overlay and patches for the vendor SDK</td></tr>
+<tr><td><code>b2res</code></td><td>extracts prompts, EQ config and p11 blobs from a dump</td></tr>
+<tr><td><code>src/</code></td><td>portable C: PEQ, chain, presets, RCSP, OTA, supervisor, hook</td></tr>
+<tr><td><code>firmware/</code></td><td>board overlay and patches for the vendor SDK you supply</td></tr>
+</tbody>
 </table>

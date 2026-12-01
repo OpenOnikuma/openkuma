@@ -1,0 +1,26 @@
+<h2>The app talks to the <strong>headset</strong>.</h2>
+<p>RCSP is the vendor's application protocol, carried over the existing Bluetooth link. OpenKuma adds a single extension opcode, decodes one frame, answers or NAKs, and never blocks the stack.</p>
+
+<pre>frame → verify length → decode → clamp to range → apply → respond
+                              └─ invalid → <span class="k">NAK 0x7F</span>, state unchanged</pre>
+
+<h3>What the app can change live</h3>
+<table>
+<thead><tr><th>Command</th><th>Payload</th><th>Bounds</th></tr></thead>
+<tbody>
+<tr><td><code>EQ_SET_BAND</code></td><td>band, type, freq, Q, gain</td><td>10 bands · 20 Hz–20 kHz · Q 0.1–20 · ±24 dB</td></tr>
+<tr><td><code>PREAMP</code></td><td>auto flag, dB</td><td>≤ 0 dB, auto keeps peak under full scale</td></tr>
+<tr><td><code>LIMITER</code></td><td>threshold, ceiling, attack, release</td><td>−20…0 dB · −6…0 dBFS · 0.1–50 ms · 5–1000 ms</td></tr>
+<tr><td><code>CROSSFEED</code></td><td>mix, cutoff, delay</td><td>0–100% · 400–2000 Hz · 0–1 ms</td></tr>
+<tr><td><code>LOUDNESS</code></td><td>bass, treble</td><td>≤ 12 dB · ≤ 6 dB, fades out with volume</td></tr>
+<tr><td><code>BALANCE</code></td><td>dB</td><td>±12 dB</td></tr>
+<tr><td><code>MONO</code></td><td>on / off</td><td>—</td></tr>
+<tr><td><code>DRC</code></td><td>on / off, vendor preset</td><td>—</td></tr>
+<tr><td><code>DEV_INFO</code></td><td>—</td><td>build stamp, band count, limits</td></tr>
+<tr><td><code>OTA_*</code></td><td>begin, chunk, commit</td><td>refuses writes below <code>0x1000</code></td></tr>
+</tbody>
+</table>
+
+<h3>Robustness</h3>
+<p>Bad length, bad enum or an out-of-range value returns an error and leaves the audio path alone — a malformed frame can never mute the headphones. A 200 000-frame fuzz pass accepted 1 757 valid frames and rejected 198 243 without a crash.</p>
+<p>OTA is a state machine: non-sequential chunks, oversized totals, CRC mismatches and overruns are rejected, and the running image is only replaced after the hash check succeeds.</p>
