@@ -14,6 +14,7 @@
 #define OK_DSP_H
 
 #include "ok_types.h"
+#include "ok_peq.h"
 #include <stdint.h>
 
 /* ---- preamp / headroom ---- */
@@ -63,12 +64,15 @@ struct ok_loudness {
     float low_db;        /* current, updated by set_volume */
     float high_db;
     float volume;        /* 0..1 */
+    struct ok_peq pl, pr;/* designed once per volume change, not per block */
+    int designed;
 };
 
 void ok_loudness_init(struct ok_loudness *ln, double max_low_db, double max_high_db);
 /* volume 0 = quiet, 1 = full. Compensation fades out as volume rises. */
 void ok_loudness_set_volume(struct ok_loudness *ln, float volume);
-/* Applies the current tilt via two shelves designed on the fly. */
+/* Applies the cached tilt. Coefficients are designed in set_volume, so this
+ * is a plain biquad pass with no transcendentals in the audio path. */
 void ok_loudness_process(struct ok_loudness *ln, float *l, float *r, int n, double fs);
 
 #endif

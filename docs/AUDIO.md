@@ -74,3 +74,43 @@ rejected value returns `OK_E_INVAL`; it never faults the audio path.
 Distortion of the driver itself, excursion limits in the deep bass, and the
 absence of a per-unit measurement. EQ can shape what the driver is fed; it
 cannot make it a different driver. See `docs/SOUND.md`.
+
+## Target fit: numbers
+
+Gauss-Newton on the ten band gains against a sampled target, then a
+quantisation-correction loop: fit, quantise to float32 (what ships), measure the
+*realised* response, aim the next fit at the error that quantisation actually
+introduced. Four outer passes.
+
+| Target | Max error | RMS error |
+|---|---:|---:|
+| Flat (0 dB everywhere) | < 0.05 dB | — |
+| Harman-like shape, 10 sections + 2 shelves | **0.409 dB** | **0.146 dB** |
+| Quantised realisation vs ideal | **0.00156 dB** | — |
+
+Without the correction loop the quantised curve sits 0.0138 dB off the ideal;
+with it, 0.00156 dB, a 9× reduction of a systematic error that would otherwise
+be invisible in the design but present in the output.
+
+## Cost on the target (measured, not estimated)
+
+`src/build-target.sh` cross-compiles the layer with the pi32v2 clang and reports
+section sizes:
+
+| Unit | Flash |
+|---|---:|
+| `ok_core` (supervisor, safe mode) | 1 786 B |
+| `ok_peq` (design + all filter types) | 4 546 B |
+| `ok_peq_f32` | 196 B |
+| `ok_peq_dsp` (int64 DF2T) | 404 B |
+| `ok_presets` (factory curve + deltas) | 666 B |
+| `ok_dsp` (preamp, limiter, crossfeed, loudness) | 1 708 B |
+| `ok_rcsp` (frames + dispatch) | 542 B |
+| **shipped total** | **9 848 B (9.6 KB)** |
+
+`ok_fit` (4 318 B) is deliberately **not** shipped: it needs `pow`/`log`, which
+are soft-float on this core, and fitting runs once per preset change, not per
+sample. It belongs in the app or on the host; the headset only receives gains.
+
+Budget: 58.5 KB free before `key_mac`, so the whole chain costs 17 % of the
+remaining space.

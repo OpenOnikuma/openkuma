@@ -113,33 +113,33 @@ void ok_loudness_init(struct ok_loudness *ln, double max_low_db, double max_high
 
 void ok_loudness_set_volume(struct ok_loudness *ln, float volume)
 {
+    int i;
     if (volume < 0.0f) volume = 0.0f;
     if (volume > 1.0f) volume = 1.0f;
     ln->volume = volume;
     float k = (1.0f - volume) * (1.0f - volume);   /* fades out smoothly */
     ln->low_db = ln->max_low_db * k;
     ln->high_db = ln->max_high_db * k;
+
+    ok_peq_init(&ln->pl, 48000.0);
+    ok_peq_set_type(&ln->pl, 0, OK_IIR_LOW_SHELF);
+    ok_peq_set_band(&ln->pl, 0, 120.0, ln->low_db, 0.7);
+    ok_peq_set_type(&ln->pl, 1, OK_IIR_HIGH_SHELF);
+    ok_peq_set_band(&ln->pl, 1, 9000.0, ln->high_db, 0.7);
+    for (i = 2; i < OK_PEQ_BANDS; i++) ok_peq_set_band(&ln->pl, i, 1000.0, 0.0, 0.7);
+    ok_peq_commit(&ln->pl);
+    ln->pr = ln->pl;
+    ok_peq_reset(&ln->pr);
+    ln->designed = (ln->low_db >= 0.01f || ln->high_db >= 0.01f);
 }
 
 void ok_loudness_process(struct ok_loudness *ln, float *l, float *r, int n, double fs)
 {
-    struct ok_peq pl, pr;   /* separate state per channel: sharing corrupts both */
     int i;
-
-    if (ln->low_db < 0.01f && ln->high_db < 0.01f) return;
-
-    ok_peq_init(&pl, fs);
-    ok_peq_set_type(&pl, 0, OK_IIR_LOW_SHELF);
-    ok_peq_set_band(&pl, 0, 120.0, ln->low_db, 0.7);
-    ok_peq_set_type(&pl, 1, OK_IIR_HIGH_SHELF);
-    ok_peq_set_band(&pl, 1, 9000.0, ln->high_db, 0.7);
-    for (i = 2; i < OK_PEQ_BANDS; i++) ok_peq_set_band(&pl, i, 1000.0, 0.0, 0.7);
-    if (ok_peq_commit(&pl) != OK_OK) return;
-    pr = pl;
-    ok_peq_reset(&pr);
-
+    (void)fs;
+    if (!ln->designed) return;
     for (i = 0; i < n; i++) {
-        l[i] = (float)ok_peq_process(&pl, l[i]);
-        r[i] = (float)ok_peq_process(&pr, r[i]);
+        l[i] = (float)ok_peq_process(&ln->pl, l[i]);
+        r[i] = (float)ok_peq_process(&ln->pr, r[i]);
     }
 }

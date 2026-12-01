@@ -24,6 +24,7 @@
 #include "ok_peq_f32.h"
 #include "ok_presets.h"
 #include "ok_dsp.h"
+#include "ok_fit.h"
 #include <time.h>
 #include "ok_rcsp.h"
 
@@ -83,6 +84,63 @@ static void f_tick(struct ok_module *m)
 }
 
 static const struct ok_module_ops f_ops = { f_probe, f_init, f_tick, 0 };
+
+/* ---------- target fitting ---------- */
+
+static void test_fit(void)
+{
+    struct ok_fit_target t;
+    struct ok_fit_result r;
+    struct ok_peq p;
+    int i;
+
+    g_case = "fit flat";
+    ok_fit_target_harman(&t, 64);
+    for (i = 0; i < t.n; i++) t.db[i] = 0.0;
+    ok_peq_init(&p, 48000.0);
+    check(ok_peq_fit(&p, &t, 12, &r) == OK_OK, "flat fit converges");
+    check(r.max_err_db < 0.05, "flat target stays within 0.05 dB");
+    for (i = 0; i < OK_PEQ_BANDS; i++)
+        check(fabs(p.band[i].gain_db) < 0.5, "flat target leaves gains near zero");
+
+    g_case = "fit harman shape";
+    ok_fit_target_harman(&t, 64);
+    ok_peq_init(&p, 48000.0);
+    /* Low and high ends want shelves, not peaks: give the basis what the
+     * target asks for, the same way a real tuning is built. */
+    ok_peq_set_type(&p, 0, OK_IIR_LOW_SHELF);
+    ok_peq_set_band(&p, 0, 120.0, 0.0, 0.7);
+    ok_peq_set_type(&p, 9, OK_IIR_HIGH_SHELF);
+    ok_peq_set_band(&p, 9, 10000.0, 0.0, 0.7);
+    ok_peq_commit(&p);
+    check(ok_peq_fit(&p, &t, 20, &r) == OK_OK, "harman fit converges");
+    printf("  harman shape: max %.3f dB, rms %.3f dB, %d iterations\n",
+           r.max_err_db, r.rms_err_db, r.iterations);
+    check(r.max_err_db < 1.0, "smooth target within 1 dB after correction");
+    check(r.rms_err_db < 1.0, "rms error under 1 dB");
+
+    g_case = "fit stays stable";
+    {
+        double peak = ok_peq_peak_db(&p);
+        check(peak < 12.0, "fitted cascade peak is bounded");
+        check(ok_peq_commit(&p) == OK_OK, "fitted design is stable");
+    }
+
+    g_case = "quantised realisation";
+    {
+        struct ok_peq_f32 f32;
+        double worst = 0.0;
+        check(ok_peq_f32_from_double(&f32, p.sec, OK_PEQ_BANDS) == OK_OK, "float32 conversion");
+        for (i = 0; i < t.n; i++) {
+            double d = ok_peq_response_db(&p, t.freq[i]);
+            double q = ok_peq_f32_response_db(&f32, 48000.0, t.freq[i]);
+            double e = fabs(d - q);
+            if (e > worst) worst = e;
+        }
+        printf("  float32 vs double realised response: worst %.5f dB\n", worst);
+        check(worst < 0.01, "quantised curve matches the ideal within 0.01 dB");
+    }
+}
 
 /* ---------- headroom, limiter, crossfeed, loudness ---------- */
 
@@ -158,25 +216,23 @@ static void test_sound_quality(void)
     g_case = "loudness";
     {
         struct ok_loudness ln;
-        struct ok_peq ref;
         int n;
-        float l[480], r[480];
+        static float l[9600], r[9600];
         double amp_low_quiet = 0, amp_low_loud = 0;
 
         ok_loudness_init(&ln, 6.0, 3.0);
         ok_loudness_set_volume(&ln, 0.5f);
-        for (n = 0; n < 480; n++) { l[n] = (float)sin(2.0 * M_PI * 100.0 * n / 48000.0); r[n] = l[n]; }
-        ok_loudness_process(&ln, l, r, 480, 48000.0);
-        for (n = 200; n < 480; n++) if (fabs(l[n]) > amp_low_quiet) amp_low_quiet = fabs(l[n]);
+        for (n = 0; n < 9600; n++) { l[n] = (float)sin(2.0 * M_PI * 100.0 * n / 48000.0); r[n] = l[n]; }
+        ok_loudness_process(&ln, l, r, 9600, 48000.0);
+        for (n = 2400; n < 9600; n++) if (fabs(l[n]) > amp_low_quiet) amp_low_quiet = fabs(l[n]);
 
         ok_loudness_set_volume(&ln, 1.0f);
-        for (n = 0; n < 480; n++) { l[n] = (float)sin(2.0 * M_PI * 100.0 * n / 48000.0); r[n] = l[n]; }
-        ok_loudness_process(&ln, l, r, 480, 48000.0);
-        for (n = 200; n < 480; n++) if (fabs(l[n]) > amp_low_loud) amp_low_loud = fabs(l[n]);
+        for (n = 0; n < 9600; n++) { l[n] = (float)sin(2.0 * M_PI * 100.0 * n / 48000.0); r[n] = l[n]; }
+        ok_loudness_process(&ln, l, r, 9600, 48000.0);
+        for (n = 2400; n < 9600; n++) if (fabs(l[n]) > amp_low_loud) amp_low_loud = fabs(l[n]);
 
         check(amp_low_quiet > amp_low_loud * 1.1, "quiet volume lifts the bass");
         check(amp_low_loud > 0.9, "full volume leaves the signal alone");
-        (void)ref;
     }
 }
 
@@ -622,6 +678,7 @@ int main(void)
 {
     printf("oksim: OpenKuma kernel/shell emulator\n");
     test_peq();
+    test_fit();
     test_sound_quality();
     test_stock_preset();
     test_precision();
