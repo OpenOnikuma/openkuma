@@ -1,0 +1,22 @@
+CC ?= cc
+CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Werror
+LDLIBS = -lm
+
+SRC = ok_core.c ok_peq.c ok_rcsp.c
+OBJ = $(SRC:.c=.o)
+
+all: oksim
+
+oksim: $(OBJ) oksim.o
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+test: oksim
+	./oksim
+
+clean:
+	rm -f $(OBJ) oksim.o oksim
+
+.PHONY: all test clean

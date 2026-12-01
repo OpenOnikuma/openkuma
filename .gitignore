@@ -1,0 +1,13 @@
+# never commit the vendor SDK, the toolchain, or build output
+firmware/vendor/
+toolchain/
+build/
+dumps/
+app/
+
+# host build artefacts
+src/*.o
+src/oksim
+
+__pycache__/
+*.pyc
