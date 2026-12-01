@@ -1,0 +1,18 @@
+<h2>The factory boot layer stays <strong>untouched</strong>.</h2>
+<p>Every image is assembled around the dump taken from the device itself. The first 4 KiB — uboot, <code>isd_config</code>, the directory the ROM walks first — must match byte for byte, and the packer refuses to write an image where it does not.</p>
+
+<pre><span class="c">0x000000</span>  boot layer        factory, byte-identical, never erased
+<span class="c">0x001000</span>  app area          our application + resources
+<span class="c">  0x0d7400</span>  VM                settings
+<span class="c">  0x0fe27a</span>  BTIF              BT configuration
+<span class="c">0x0fff00</span>  key_mac           identity, kept in the clear
+
+<span class="k">flashapp</span> rewrites 0x1000..end only — a power cut mid-update
+still leaves a bootable device.</pre>
+
+<div class="grid2">
+  <div class="card"><h4>Fault containment</h4><p>Every optional module reports <code>probe()</code>. Missing calibration data means <code>UNAVAILABLE</code>, never a hung boot. This came from hanging a real device with ANC enabled and no coefficients.</p></div>
+  <div class="card"><h4>Safe mode</h4><p>Two failed boots and the supervisor keeps the core alive with optional modules disabled, so buttons, USB and Bluetooth still come up.</p></div>
+  <div class="card"><h4>Verified by simulation</h4><p><code>b2verify</code> models the loader: directory CRCs, chain overlaps, entry address, region bounds. It passes the factory image 17/17, which is what makes the model worth trusting.</p></div>
+  <div class="card"><h4>One cipher, proven</h4><p>The scrambler is checked as the exact inverse on the factory image every run, not just against its own output.</p></div>
+</div>

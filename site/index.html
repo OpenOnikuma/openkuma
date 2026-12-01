@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenKuma — open firmware for the Onikuma B2</title>
+<meta name="description" content="Open firmware, tooling and an audio DSP stack for the Onikuma/Onikuma B2 headset on JieLi JL7018M8.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+</head>
+<body>
+
+<header class="bar">
+  <a class="mark" href="/">Open<span>Kuma</span></a>
+  <nav class="tabs" hx-target="#panel" hx-swap="innerHTML">
+    <button hx-get="partials/architecture.html" class="on">Architecture</button>
+    <button hx-get="partials/sound.html">Sound</button>
+    <button hx-get="partials/safety.html">Safety</button>
+    <button hx-get="partials/build.html">Build</button>
+    <button hx-get="partials/status.html">Status</button>
+  </nav>
+  <a class="gh" href="https://github.com/OpenOnikuma">GitHub ↗</a>
+</header>
+
+<main>
+  <section class="hero">
+    <p class="kicker">JL7018M8 · 1 MiB NOR · pi32v2 @ 160 MHz</p>
+    <h1>Open firmware<br>for a closed<br><em>headset.</em></h1>
+    <p class="lede">
+      A consumer Bluetooth headset ships a fixed tuning, a Windows-only flasher
+      and no way back. OpenKuma replaces the application layer, keeps the factory
+      boot layer byte-identical, and does the audio maths in the open.
+    </p>
+    <dl class="stats">
+      <div><dt>1 MiB</dt><dd>total flash</dd></div>
+      <div><dt>48 170</dt><dd>host assertions</dd></div>
+      <div><dt>17 / 17</dt><dd>boot-structure checks</dd></div>
+      <div><dt>0 B</dt><dd>boot-layer delta</dd></div>
+    </dl>
+  </section>
+
+  <section id="panel" class="panel" aria-live="polite">
+    <div class="hx-empty">Loading…</div>
+  </section>
+</main>
+
+<footer>
+  <p>MIT for our code. Vendor SDK, factory dump and vendor tools are not redistributed. Not affiliated with Onikuma, Onikuma or JieLi.</p>
+  <p class="mono">OpenOnikuma / openkuma</p>
+</footer>
+
+<script>
+  document.querySelector('.tabs').addEventListener('htmx:afterRequest', e => {
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('on'));
+    e.detail.elt.classList.add('on');
+  });
+</script>
+</body>
+</html>

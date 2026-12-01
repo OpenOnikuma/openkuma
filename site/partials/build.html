@@ -1,0 +1,25 @@
+<h2>Bring your own <strong>dump</strong>.</h2>
+<p>The vendor SDK, the factory firmware dump and the Windows tools built from them are not redistributed. Everything else is here.</p>
+
+<pre><span class="c"># read the device while it sits in UBOOT mode</span>
+b2tool dump stock.bin
+
+<span class="c"># build the application, pack it around the factory boot layer</span>
+./build.sh
+python3 tools/b2pack.py --stock stock.bin --app app.bin --out openkuma.bin
+
+<span class="c"># structural gate: refuses a wrong image</span>
+python3 tools/b2verify.py openkuma.bin stock.bin app.bin
+
+<span class="c"># update only the application area</span>
+b2tool flashapp openkuma.bin 0xd7400</pre>
+
+<h3>What is in the box</h3>
+<table>
+<tr><th>Path</th><th>What it does</th></tr>
+<tr><td><code>b2tool</code></td><td>single C binary: SG_IO, CRC16, loader upload, dump, flash, verify</td></tr>
+<tr><td><code>b2pack</code></td><td>rebuilds a 1 MiB image around the factory boot layer</td></tr>
+<tr><td><code>b2verify</code></td><td>boot-structure gate, 17 checks, control-tested on the factory image</td></tr>
+<tr><td><code>src/</code></td><td>portable C: PEQ, chain, presets, RCSP, OTA, supervisor</td></tr>
+<tr><td><code>firmware/</code></td><td>board overlay and patches for the vendor SDK</td></tr>
+</table>

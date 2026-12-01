@@ -1,0 +1,18 @@
+<h2>Where this actually <strong>stands</strong>.</h2>
+
+<table>
+<tr><th>Item</th><th>State</th></tr>
+<tr><td>Image builds and packs</td><td><span class="tag ok">done</span></td></tr>
+<tr><td>Boot-structure verification</td><td><span class="tag ok">17 / 17</span></td></tr>
+<tr><td>Host test suite</td><td><span class="tag ok">48 170 / 0</span></td></tr>
+<tr><td>DSP hooked into the music path</td><td><span class="tag ok">in image</span></td></tr>
+<tr><td>RCSP app link</td><td><span class="tag ok">enabled</span></td></tr>
+<tr><td>App-only updates</td><td><span class="tag ok">implemented</span></td></tr>
+<tr><td>Booted on hardware</td><td><span class="tag no">not yet</span></td></tr>
+<tr><td>ANC</td><td><span class="tag no">needs mics + calibration</span></td></tr>
+</table>
+
+<h3>Next</h3>
+<p>Recover the test pair into UBOOT, flash the factory image through our own tool to prove the chain end to end, then flash OpenKuma with <code>flashapp</code> so only the application area changes.</p>
+
+<p><strong>The one number that matters:</strong> 4 bytes of free space before the settings region. Every new feature starts by removing something else, and the project says so instead of pretending otherwise.</p>
