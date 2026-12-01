@@ -210,7 +210,8 @@ static void hexdump(const uint8_t *d, size_t n, uint32_t base) {
     }
 }
 
-static int cmd_flashwrite(int fd, const char *path, const char *loader, int do_verify) {
+static int cmd_flashwrite(int fd, const char *path, const char *loader, int do_verify,
+                          uint32_t from, uint32_t to) {
     FILE *f = fopen(path, "rb");
     if (!f) { perror(path); return 1; }
     if (fseek(f, 0, SEEK_END) != 0) { perror("fseek"); fclose(f); return 1; }
@@ -226,10 +227,14 @@ static int cmd_flashwrite(int fd, const char *path, const char *loader, int do_v
     if (ensure_loader(fd, loader) < 0) { free(img); return 1; }
 
     uint32_t size = (uint32_t)fsize;
-    fprintf(stderr, "erasing 0x0..0x%x\n", size);
-    for (uint32_t addr = 0; addr < size; addr += 0x1000) {
+    if (from >= to || to > size) {
+        fprintf(stderr, "bad range 0x%x..0x%x (image is 0x%x)\n", from, to, size);
+        free(img); return 1;
+    }
+    fprintf(stderr, "erasing 0x%x..0x%x\n", from, to);
+    for (uint32_t addr = from; addr < to; addr += 0x1000) {
         int ok = 0;
-        int big = ((addr & 0xffff) == 0) && (size - addr >= 0x10000);
+        int big = ((addr & 0xffff) == 0) && (to - addr >= 0x10000);
         for (int retry = 0; retry < 3 && !ok; retry++) {
             if (big ? (flash_erase_block(fd, addr) == 0) : (flash_erase_sector(fd, addr) == 0)) ok = 1;
             else usleep(20000);
@@ -243,8 +248,8 @@ static int cmd_flashwrite(int fd, const char *path, const char *loader, int do_v
     int chunk = usb_buffer_size(fd);
     if (chunk > 0x1000) chunk = 0x1000;
     fprintf(stderr, "writing (chunk %d)\n", chunk);
-    for (uint32_t addr = 0; addr < size; addr += (uint32_t)chunk) {
-        uint16_t n = (uint16_t)((size - addr) < (uint32_t)chunk ? (size - addr) : (uint32_t)chunk);
+    for (uint32_t addr = from; addr < to; addr += (uint32_t)chunk) {
+        uint16_t n = (uint16_t)((to - addr) < (uint32_t)chunk ? (to - addr) : (uint32_t)chunk);
         int ok = 0;
         for (int retry = 0; retry < 3 && !ok; retry++) {
             if (flash_write(fd, addr, img + addr, n) == 0) ok = 1;
@@ -253,15 +258,15 @@ static int cmd_flashwrite(int fd, const char *path, const char *loader, int do_v
         if (!ok) { fprintf(stderr, "\nwrite failed at 0x%x\n", addr); free(img); return 1; }
         if ((addr & 0xffff) == 0) fprintf(stderr, "\r%u/%u KiB", addr >> 10, size >> 10);
     }
-    fprintf(stderr, "\rwrote %u bytes      \n", size);
+    fprintf(stderr, "\rwrote %u bytes      \n", to - from);
 
     if (!do_verify) { free(img); return 0; }
 
     fprintf(stderr, "verifying\n");
     uint8_t *rb = malloc((size_t)chunk);
     if (!rb) { free(img); return 1; }
-    for (uint32_t addr = 0; addr < size; addr += (uint32_t)chunk) {
-        uint16_t n = (uint16_t)((size - addr) < (uint32_t)chunk ? (size - addr) : (uint32_t)chunk);
+    for (uint32_t addr = from; addr < to; addr += (uint32_t)chunk) {
+        uint16_t n = (uint16_t)((to - addr) < (uint32_t)chunk ? (to - addr) : (uint32_t)chunk);
         int ok = 0;
         for (int retry = 0; retry < 3 && !ok; retry++) {
             if (flash_read(fd, addr, rb, n) == 0) ok = 1;
@@ -276,7 +281,7 @@ static int cmd_flashwrite(int fd, const char *path, const char *loader, int do_v
         }
         if ((addr & 0xffff) == 0) fprintf(stderr, "\r%u/%u KiB", addr >> 10, size >> 10);
     }
-    fprintf(stderr, "\rverify OK (%u bytes)\n", size);
+    fprintf(stderr, "\rverify OK (%u bytes)\n", to - from);
     free(rb); free(img);
     return 0;
 }
@@ -330,7 +335,7 @@ static int cmd_dump(int fd, const char *out, uint32_t size, const char *loader) 
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: %s info [dev] | dump <out> [size] [loader] [dev] | read <addr> <len> [dev] | flashread <addr> <len> [loader] [dev] | flashwrite <image> [loader] [dev] | verify <image> [loader] [dev] | reset [loader] [dev]\n", argv[0]);
+        fprintf(stderr, "usage: %s info [dev] | dump <out> [size] [loader] [dev] | read <addr> <len> [dev] | flashread <addr> <len> [loader] [dev] | flashwrite <image> [loader] [dev] | flashapp <image> <end_hex> [loader] [dev] | verify <image> [loader] [dev] | reset [loader] [dev]\n", argv[0]);
         return 2;
     }
     const char *cmd = argv[1];
@@ -371,9 +376,29 @@ int main(int argc, char **argv) {
         const char *path = argv[2];
         const char *loader = argc > 3 ? argv[3] : DEFAULT_LOADER;
         if (argc > 4) dev = argv[4];
+        FILE *f = fopen(path, "rb");
+        if (!f) { perror(path); return 1; }
+        fseek(f, 0, SEEK_END);
+        long n = ftell(f);
+        fclose(f);
+        if (n <= 0) { fprintf(stderr, "empty image\n"); return 1; }
         int fd = open(dev, O_RDWR);
         if (fd < 0) { perror(dev); return 1; }
-        int rc = cmd_flashwrite(fd, path, loader, 1);
+        int rc = cmd_flashwrite(fd, path, loader, 1, 0, (uint32_t)n);
+        close(fd); return rc;
+    }
+    /* App-only update: rewrites 0x1000..end and never touches the boot layer,
+     * VM, BTIF or key_mac. The boot layer is what bricks a device; leaving it
+     * unerased means a power cut mid-update still leaves a bootable ROM. */
+    if (!strcmp(cmd, "flashapp")) {
+        if (argc < 4) { fprintf(stderr, "flashapp <image.bin> <end_hex> [loader] [dev]\n"); return 2; }
+        const char *path = argv[2];
+        uint32_t to = (uint32_t)strtoul(argv[3], NULL, 0);
+        const char *loader = argc > 4 ? argv[4] : DEFAULT_LOADER;
+        if (argc > 5) dev = argv[5];
+        int fd = open(dev, O_RDWR);
+        if (fd < 0) { perror(dev); return 1; }
+        int rc = cmd_flashwrite(fd, path, loader, 1, 0x1000, to);
         close(fd); return rc;
     }
     if (!strcmp(cmd, "reset")) {

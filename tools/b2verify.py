@@ -126,7 +126,7 @@ def main(img_path, stock_path, app_path, key):
             break
         cur += e["esize"]
     r.check(ok, "every app-area chain entry is crc-valid")
-    r.check(len(chain) >= 7, "chain has app_area_head + resources", f"{len(chain)}")
+    r.check(len(chain) >= 5, "chain has app_area_head + resources", f"{len(chain)}")
 
     # non-overlap and monotonic
     prev_end = 0x1000

@@ -226,3 +226,27 @@ verifier now asserts the region is untouched.
 
 That is exactly the class of defect the user asked to catch in simulation
 rather than on the device.
+
+## 0.7.2: factory resources, our app, app-only updates
+
+The image now ships the **factory** resources taken from the device dump
+(tone 68 448 B instead of the SDK's 73 264 B, factory cfg_tool, factory
+`p11_code.bin` **and** `p11_code_ex.bin`, factory `eq_cfg_hw`). The only
+deliberate removal is `eq_cfg_h1/h2/h3` (three alternate EQ curves, 3 543 B),
+which is what makes the image fit: our app is 1 660 B larger than stock and the
+factory layout has almost no headroom.
+
+Result: the image differs from a device that boots in exactly two ways — our
+`app.bin`, and three unused alternate EQ curves. Everything else is byte for
+byte the factory data.
+
+### Updating without touching the kernel
+
+`b2tool flashapp <image> <end_hex>` erases and writes only `0x1000..end`,
+leaving the boot layer, VM (user settings), BTIF and `key_mac` untouched. For
+0.7.2 `end` is `0xd73fc`.
+
+Rationale: the boot layer is the only thing that can brick the device. If it is
+never erased, a power cut in the middle of an update still leaves a bootable
+ROM, and the user's settings survive the update. The OTA state machine enforces
+the same rule (it rejects any write below `0x1000`).
