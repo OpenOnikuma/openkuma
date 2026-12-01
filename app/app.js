@@ -151,6 +151,59 @@
   });
 })();
 
+/* ── the bar's silhouette stretches to the touched area ── */
+(function () {
+  var nav = document.querySelector(".nav");
+  var blob = document.querySelector(".goo-blob");
+  if (!nav || !blob) return;
+
+  var W = 58;
+  var down = false;
+
+  function move(x, y, grow) {
+    var r = nav.getBoundingClientRect();
+    var px = Math.min(r.width - W, Math.max(0, x - r.left - W / 2));
+    var py = Math.min(r.height - W, Math.max(0, y - r.top - W / 2));
+    blob.style.setProperty("--bx", px + "px");
+    blob.style.setProperty("--by", py + "px");
+    blob.style.transform = "translate(" + px + "px," + py + "px) scale(" + grow + ")";
+    return { x: px, y: py };
+  }
+
+  nav.addEventListener("pointerdown", function (e) {
+    down = true;
+    nav.classList.add("open", "live");
+    move(e.clientX, e.clientY, 1.35);
+    try { nav.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  nav.addEventListener("pointermove", function (e) {
+    if (!down) return;
+    move(e.clientX, e.clientY, 1.45);
+  });
+
+  function release() {
+    if (!down) return;
+    down = false;
+    nav.classList.remove("live");
+    blob.style.transform = blob.style.transform.replace(/scale\([^)]*\)/, "scale(.35)");
+    nav.classList.remove("open");
+  }
+  window.addEventListener("pointerup", release);
+  window.addEventListener("pointercancel", release);
+})();
+
+/* ── theme ────────────────────────────────────────── */
+(function () {
+  var btn = document.getElementById("theme");
+  if (!btn) return;
+  btn.addEventListener("click", function () {
+    var next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("ok-theme", next); } catch (e) {}
+  });
+})();
+
 /* ── a small glass circle grows under the finger and can be dragged ── */
 (function () {
   var nav = document.querySelector(".nav");
